@@ -31,7 +31,7 @@ export default function AuthLayout({ children, title, description, split = false
 
     const logo = (
         <div className="flex items-center justify-center">
-            <img src="/images/brand/logo-lockup.png" alt="SIMPLE Case Management" className="h-16 w-auto object-contain" />
+            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-44 w-44 object-contain drop-shadow-lg sm:h-52 sm:w-52" />
         </div>
     );
 
@@ -80,12 +80,14 @@ export default function AuthLayout({ children, title, description, split = false
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
                     <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-black/20" />
 
-                    {/* Top bar with logo — kept in original colors */}
-                    <div className="relative z-10 flex w-full px-8 pt-8">
-                        <div className="flex items-center rounded-xl bg-white/95 px-5 py-2.5 shadow-lg backdrop-blur ring-1 ring-black/5">
-                            <img src="/images/brand/logo-lockup.png" alt="SIMPLE Case Management" className="h-14 w-auto object-contain" />
+                    {/* Logo top-left of the photo panel — dark glass layer for contrast */}
+                    <div className="relative z-10 w-full px-8 pt-8">
+                        <div className="inline-flex items-center rounded-xl bg-white/95 px-2 py-1 shadow-lg backdrop-blur ring-1 ring-black/5">
+                            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-24 w-auto max-w-[320px] object-contain" />
                         </div>
                     </div>
+                    {/* Spacer so the welcome card stays pinned to the bottom */}
+                    <div className="relative z-10 w-full flex-1" />
 
                     {/* Bottom glass card - text prominent but image still visible behind */}
                     <div className="relative z-10 mt-auto p-8">

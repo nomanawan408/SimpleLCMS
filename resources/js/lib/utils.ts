@@ -23,6 +23,20 @@ export function formatDate(date: string | null | undefined, opts?: Intl.DateTime
     }).format(new Date(date));
 }
 
+/** "12 Oct 2026, 14:30" UK time — date plus clock time. */
+export function formatDateTime(date: string | null | undefined): string {
+    if (!date) return '—';
+    return new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Europe/London',
+    }).format(new Date(date));
+}
+
 /** "14:30" UK time — for hearing times and anywhere a clock time accompanies a date. */
 export function formatTime(date: string | null | undefined): string {
     if (!date) return '—';

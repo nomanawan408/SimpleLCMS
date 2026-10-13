@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { cn, daysUntilDate, formatCurrency, formatDate, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
+import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
@@ -2260,7 +2260,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                             <p className="text-sm font-medium truncate">{doc.name}</p>
                                             <p className="text-xs text-muted-foreground">
                                                 {doc.uploadedBy?.full_name ? `${shortName(doc.uploadedBy.full_name)} · ` : ''}
-                                                {doc.created_at ? formatDate(doc.created_at) : ''}
+                                                {doc.created_at ? formatDateTime(doc.created_at) : ''}
                                                 {doc.size ? ` · ${Math.round(doc.size / 1024)} KB` : ''}
                                                 {showFolderTag && doc.folder ? ` · ${doc.folder}` : ''}
                                             </p>
@@ -2938,7 +2938,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {/* Modals */}
             <Dialog open={noteModalOpen} onOpenChange={setNoteModalOpen}>
-                <DialogContent>
+                <DialogContent className="sm:max-w-4xl">
                     <DialogHeader>
                         <DialogTitle>{editingNote ? 'Edit note' : 'Add note'}</DialogTitle>
                         <DialogDescription>
@@ -2947,7 +2947,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                     </DialogHeader>
                     <div className="space-y-3">
                         <Label className="text-sm font-medium">Note *</Label>
-                        <Textarea value={noteBody} onChange={(e) => setNoteBody(e.target.value)} rows={4} className="resize-none" />
+                        <Textarea
+                            value={noteBody}
+                            onChange={(e) => setNoteBody(e.target.value)}
+                            rows={18}
+                            className="min-h-[380px] max-h-[55vh] resize-y overflow-y-auto text-base leading-relaxed"
+                            placeholder="Type your note here…"
+                        />
                         {noteError && <p className="text-sm text-destructive">{noteError}</p>}
                     </div>
                     <DialogFooter>
