@@ -27,6 +27,7 @@ export default function CreateContact() {
         last_name: '',
         name: '',
         email: '',
+        email_secondary: '',
         phone: '',
         phone_secondary: '',
         company_number: '',
@@ -204,11 +205,34 @@ export default function CreateContact() {
                                 </div>
 
                                 <div className="space-y-3">
+                                    <Label htmlFor="email_secondary" className="text-sm font-medium">Secondary Email</Label>
+                                    <Input
+                                        id="email_secondary"
+                                        type="email"
+                                        value={data.email_secondary}
+                                        onChange={(e) => setData('email_secondary', e.target.value)}
+                                        placeholder="email@example.com"
+                                        className="h-11"
+                                    />
+                                    {errors.email_secondary && <p className="text-xs text-destructive mt-1">{errors.email_secondary}</p>}
+                                </div>
+                                <div className="space-y-3">
                                     <Label htmlFor="phone" className="text-sm font-medium">Phone</Label>
                                     <Input
                                         id="phone"
                                         value={data.phone}
                                         onChange={(e) => setData('phone', e.target.value)}
+                                        placeholder="+44 7700 900123"
+                                        className="h-11"
+                                    />
+                                </div>
+
+                                <div className="space-y-3">
+                                    <Label htmlFor="phone_secondary" className="text-sm font-medium">Secondary Phone</Label>
+                                    <Input
+                                        id="phone_secondary"
+                                        value={data.phone_secondary}
+                                        onChange={(e) => setData('phone_secondary', e.target.value)}
                                         placeholder="+44 7700 900123"
                                         className="h-11"
                                     />

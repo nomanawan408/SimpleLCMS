@@ -82,7 +82,7 @@ export default function AuthLayout({ children, title, description, split = false
 
                     {/* Logo top-left of the photo panel — dark glass layer for contrast */}
                     <div className="relative z-10 w-full px-8 pt-8">
-                        <div className="inline-flex items-center rounded-xl bg-white/95 px-2 py-1 shadow-lg backdrop-blur ring-1 ring-black/5">
+                        <div className="inline-flex items-center rounded-xl bg-white/95 px-1.5 py-0 shadow-lg backdrop-blur ring-1 ring-black/5">
                             <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-24 w-auto max-w-[320px] object-contain" />
                         </div>
                     </div>

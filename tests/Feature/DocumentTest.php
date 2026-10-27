@@ -62,6 +62,24 @@ class DocumentTest extends TestCase
         Storage::disk('local')->assertExists($document->s3_key);
     }
 
+    public function test_can_upload_evidence_video(): void
+    {
+        Storage::fake('local');
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $file = UploadedFile::fake()->create('VID-20260929-WA0002.mp4', 15 * 1024, 'video/mp4');
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file'      => $file,
+            'matter_id' => $matter->id,
+        ])->assertSessionHasNoErrors();
+
+        $document = Document::where('matter_id', $matter->id)->firstOrFail();
+        $this->assertSame('video/mp4', $document->mime_type);
+        Storage::disk('local')->assertExists($document->s3_key);
+    }
+
     public function test_matter_id_is_required_for_upload(): void
     {
         Storage::fake('local');

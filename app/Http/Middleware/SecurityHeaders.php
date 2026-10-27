@@ -96,7 +96,7 @@ class SecurityHeaders
             "base-uri 'self'",
             "form-action 'self'",
             "frame-ancestors 'none'",
-            "frame-src 'none'",
+            "frame-src 'self'",
         ]);
     }
 

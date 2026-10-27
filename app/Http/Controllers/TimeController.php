@@ -38,6 +38,15 @@ class TimeController extends Controller
 
         $sortBy = $request->input('sort_by');
         $sortDir = $this->normalizeSortDir($request->input('sort_dir'));
+
+        // Time entries are most useful newest-first: default the date column
+        // to descending when no direction is explicitly given, so the list
+        // is always in date order (newest date first, then newest entry)
+        // without the user having to click the header.
+        if ($sortBy === 'date' && ! $request->filled('sort_dir')) {
+            $sortDir = 'desc';
+        }
+
         $sortApplied = $this->applyTableSort($query, [
             'date'        => ['expr' => 'time_entries.date'],
             'matter'      => ['expr' => '(SELECT name FROM matters WHERE matters.id = time_entries.matter_id)'],

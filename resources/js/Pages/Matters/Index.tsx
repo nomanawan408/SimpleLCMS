@@ -19,7 +19,7 @@ import type { Matter, PaginatedData, PageProps } from '@/types';
 
 interface Props {
     matters: PaginatedData<Matter>;
-    filters: { search?: string; status?: string; practice_area?: string; category?: string; per_page?: number | string; sort_by?: string | null; sort_dir?: 'asc' | 'desc' | null };
+    filters: { search?: string; status?: string; practice_area?: string; category?: string; per_page?: number | string; sort_by?: string | null; sort_dir?: 'asc' | 'desc' | null; date_from?: string; date_to?: string };
     counts: { all: number; open: number; closed: number };
     buckets: { opened: number; in_progress: number; on_hold: number; closed: number };
     tablePreferences?: TablePreferences | null;
@@ -109,6 +109,8 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     const [status, setStatus]   = useState(filters.status ?? '_all');
     const [area, setArea]       = useState(filters.practice_area ?? '_all');
     const [priority, setPriority] = useState((filters as any).priority ?? '_all');
+    const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
+    const [dateTo, setDateTo] = useState(filters.date_to ?? '');
     const [category, setCategory] = useState<MatterCategory>(
         ['opened', 'in_progress', 'on_hold', 'closed'].includes(filters.category ?? '')
             ? (filters.category as MatterCategory)
@@ -530,17 +532,19 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             status:        status === '_all' ? undefined : status,
             practice_area: area === '_all' ? undefined : area,
             priority:      priority === '_all' ? undefined : priority,
+            date_from:     dateFrom || undefined,
+            date_to:       dateTo || undefined,
             category:      category === 'all' ? undefined : category,
             // No `page` here on purpose, so changing rows-per-page (or any
             // filter) restarts at page 1 instead of landing on an empty page.
             per_page:      perPage === 20 ? undefined : perPage,
         }, { preserveState: true, replace: true });
-    }, [debouncedSearch, status, area, priority, category, perPage, sortBy, sortDir]);
+    }, [debouncedSearch, status, area, priority, dateFrom, dateTo, category, perPage, sortBy, sortDir]);
 
-    const hasFilters = search || status !== '_all' || area !== '_all' || priority !== '_all' || category !== 'all';
+    const hasFilters = search || status !== '_all' || area !== '_all' || priority !== '_all' || dateFrom || dateTo || category !== 'all';
 
     function clearAll() {
-        setSearch(''); setStatus('_all'); setArea('_all'); setPriority('_all'); setCategory('all');
+        setSearch(''); setStatus('_all'); setArea('_all'); setPriority('_all'); setDateFrom(''); setDateTo(''); setCategory('all');
     }
 
     // Statuses belong to a category -- switching tabs resets the status
@@ -640,6 +644,14 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             {Object.entries(MATTER_PRIORITY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                         </SelectContent>
                     </Select>
+                    <div className="space-y-1 min-w-[140px]">
+                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                        <Input type="date" className="h-8 w-full text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                    </div>
+                    <div className="space-y-1 min-w-[140px]">
+                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                        <Input type="date" className="h-8 w-full text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                    </div>
                     {hasFilters && (
                         <button onClick={clearAll} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors">
                             <X className="h-3 w-3" />Clear

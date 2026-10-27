@@ -26,6 +26,9 @@ class DocumentMediaType
         'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff',
         'eml', 'msg',
         'zip',
+        // Evidence video. Stored, but -- like everything outside
+        // INLINE_SAFE -- always served as a download, never rendered.
+        'mp4', 'm4v', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'mpg', 'mpeg', '3gp',
     ];
 
     /**
@@ -99,9 +102,9 @@ class DocumentMediaType
     {
         return [
             'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; sandbox",
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; sandbox",
             'Cache-Control' => 'private, no-store, max-age=0',
-            'X-Frame-Options' => 'DENY',
+            'X-Frame-Options' => 'SAMEORIGIN',
         ];
     }
 }

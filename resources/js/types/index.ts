@@ -59,6 +59,7 @@ export interface Contact {
     name: string;
     full_name?: string;
     email: string | null;
+    email_secondary: string | null;
     phone: string | null;
     phone_secondary: string | null;
     company_number: string | null;

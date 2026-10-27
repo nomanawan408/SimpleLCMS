@@ -136,6 +136,29 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [hearingEndTime, setHearingEndTime] = useState('');
     const [hearingSaving, setHearingSaving] = useState(false);
 
+    // Opened date dialog state
+    const [openedDialogOpen, setOpenedDialogOpen] = useState(false);
+    const [openedDate, setOpenedDate] = useState('');
+    const [openedSaving, setOpenedSaving] = useState(false);
+
+    // Contacts dialog state
+    const [contactsDialogOpen, setContactsDialogOpen] = useState(false);
+
+    function openOpenedDialog() {
+        const [d] = splitDateTime(matter.opened_at || '');
+        setOpenedDate(d);
+        setOpenedDialogOpen(true);
+    }
+
+    function saveOpened() {
+        if (!openedDate) return;
+        setOpenedSaving(true);
+        router.put(`/matters/${matter.id}`, { opened_at: openedDate }, {
+            preserveScroll: true,
+            onFinish: () => { setOpenedSaving(false); setOpenedDialogOpen(false); },
+        });
+    }
+
     function openHearingDialog() {
         const [d, t] = splitDateTime((matter as any).hearing_date);
         setHearingDate(d);
@@ -862,7 +885,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         setTaskForm({
             title: task.title,
             description: task.description ?? '',
-            due_date: task.due_date ?? '',
+            // Deadlines carry a time (default 16:00); the date input only
+            // accepts YYYY-MM-DD, so strip it to the day or the field is blank.
+            due_date: splitDateTime(task.due_date)[0],
             priority: task.priority,
             assignee_id: task.assignee_id ?? '',
         });
@@ -921,7 +946,16 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 body.status = editingTask.status;
             }
             if (taskForm.description) body.description = taskForm.description;
-            if (taskForm.due_date) body.due_date = taskForm.due_date;
+            if (taskForm.due_date) {
+                // The input is date-only but the stored value has a time:
+                // keep the original instant when the day is unchanged, and
+                // carry its time-of-day onto a new day otherwise.
+                const originalDue = isEdit ? editingTask?.due_date ?? null : null;
+                const originalTime = splitDateTime(originalDue)[1];
+                body.due_date = originalDue && splitDateTime(originalDue)[0] === taskForm.due_date
+                    ? originalDue
+                    : (originalTime ? `${taskForm.due_date} ${originalTime}` : taskForm.due_date);
+            }
             if (taskForm.assignee_id) body.assignee_id = taskForm.assignee_id;
 
             const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
@@ -1185,25 +1219,10 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             </Link>
                         </Button>
                     )}
-                    {isClosed ? (
-                        !matterLocked && (
-                        <Button size="sm" variant="outline" type="button" onClick={() => setStatusDialog('reopen')}>
-                            <RotateCcw className="h-4 w-4 mr-1" />
-                            Reopen
-                        </Button>
-                        )
-                    ) : canEditMatter ? (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            type="button"
-                            onClick={() => setStatusDialog('close')}
-                            className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
-                        >
-                            <CircleCheck className="h-4 w-4 mr-1" />
-                            Mark as Closed
-                        </Button>
-                    ) : null}
+                    <Button size="sm" variant="outline" type="button" onClick={() => setContactsDialogOpen(true)}>
+                        <Users className="h-4 w-4 mr-1" />
+                        Contact{matter.contacts && matter.contacts.length !== 1 ? 's' : ''}
+                    </Button>
                     {canEditMatter && (
                     <Button asChild size="sm">
                         <Link href={`/matters/${matter.id}/edit`}>
@@ -1395,33 +1414,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             {copiedNumber ? <Check className="h-3 w-3 shrink-0 text-emerald-600" /> : <Copy className="h-3 w-3 shrink-0 opacity-50" />}
                             {copiedNumber ? 'Copied' : matter.matter_number}
                         </button>
-                        {ledgerBalances && (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={goToLedger}
-                                    title={viewFinancial ? 'View the Account tab' : 'Open the ledger'}
-                                    aria-label={`View ledger balances (client ${ledgerBalances.client}, office ${ledgerBalances.office})`}
-                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700 cursor-pointer transition-all hover:shadow-md hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                                >
-                                    Client {formatCurrency(parseFloat(ledgerBalances.client))} {parseFloat(ledgerBalances.client) < 0 ? 'DR' : 'CR'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={goToLedger}
-                                    title={viewFinancial ? 'View the Account tab' : 'Open the ledger'}
-                                    aria-label={`View ledger balances (client ${ledgerBalances.client}, office ${ledgerBalances.office})`}
-                                    className={cn(
-                                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums cursor-pointer transition-all hover:shadow-md hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                                        parseFloat(ledgerBalances.office) < 0
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                            : 'border-amber-200 bg-amber-50 text-amber-800',
-                                    )}
-                                >
-                                    Office {formatCurrency(Math.abs(parseFloat(ledgerBalances.office)))} {parseFloat(ledgerBalances.office) < 0 ? 'CR' : 'DR'}
-                                </button>
-                            </>
-                        )}
                         {daysUntil !== null && daysUntil <= 14 && (
                             <button
                                 type="button"
@@ -1459,17 +1451,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         )}
                     </div>
 
-                    {/* Deadline + Hearing + Court — slim inline pills */}
+                    {/* Court + Hearing + Deadline — slim inline pills */}
                     {(daysUntil !== null && daysUntil <= 7) || (matter as any).hearing_date || matter.court || matter.court_reference ? (
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                            {daysUntil !== null && daysUntil <= 7 && (
-                                <div className="flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1">
-                                    <CalendarClock className="h-3 w-3 text-amber-600 shrink-0" />
-                                    <span className="text-xs font-medium tabular-nums text-amber-800">
-                                        Deadline {formatDate(matter.next_deadline)}
-                                        {splitDateTime(matter.next_deadline)[1] && ` · ${splitDateTime(matter.next_deadline)[1]}`}
-                                    </span>
-                                    {daysUntil !== null && <span className="text-xs text-amber-700">{daysUntil < 0 ? `· overdue ${Math.abs(daysUntil)}d` : deadlinePassed ? '· overdue' : daysUntil === 0 ? '· today' : `· in ${daysUntil}d`}</span>}
+                            {(matter.court || matter.court_reference) && (
+                                <div className="flex items-center gap-2 rounded-full border border-border/60 bg-muted/20 px-3 py-1 text-xs">
+                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#007A78]/10 shrink-0"><Landmark className="h-3 w-3 text-[#007A78]" /></span>
+                                    <span className="font-medium text-foreground">{matter.court || '—'}</span>
+                                    {matter.court_reference && <span className="text-muted-foreground font-mono text-xs">Ref: {matter.court_reference}</span>}
                                 </div>
                             )}
                             {(matter as any).hearing_date && canEditDates && (() => {
@@ -1490,11 +1479,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </button>
                                 );
                             })()}
-                            {(matter.court || matter.court_reference) && (
-                                <div className="flex items-center gap-2 rounded-full border border-border/60 bg-muted/20 px-3 py-1 text-xs">
-                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#007A78]/10 shrink-0"><Landmark className="h-3 w-3 text-[#007A78]" /></span>
-                                    <span className="font-medium text-foreground">{matter.court || '—'}</span>
-                                    {matter.court_reference && <span className="text-muted-foreground font-mono text-xs">Ref: {matter.court_reference}</span>}
+                            {daysUntil !== null && daysUntil <= 7 && (
+                                <div className="flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1">
+                                    <CalendarClock className="h-3 w-3 text-amber-600 shrink-0" />
+                                    <span className="text-xs font-medium tabular-nums text-amber-800">
+                                        Deadline {formatDate(matter.next_deadline)}
+                                        {splitDateTime(matter.next_deadline)[1] && ` · ${splitDateTime(matter.next_deadline)[1]}`}
+                                    </span>
+                                    {daysUntil !== null && <span className="text-xs text-amber-700">{daysUntil < 0 ? `· overdue ${Math.abs(daysUntil)}d` : deadlinePassed ? '· overdue' : daysUntil === 0 ? '· today' : `· in ${daysUntil}d`}</span>}
                                 </div>
                             )}
                         </div>
@@ -2624,7 +2616,32 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </span>
                             </p>
                         </div>
-                        <Link href="/accounts" className="text-xs text-primary hover:underline">All accounts</Link>
+                        <div className="flex items-center gap-2">
+                            {ledgerBalances && (
+                                <>
+                                    <span
+                                        title="Client ledger balance"
+                                        aria-label={`Client ledger balance ${ledgerBalances.client}`}
+                                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700"
+                                    >
+                                        Client {formatCurrency(parseFloat(ledgerBalances.client))} {parseFloat(ledgerBalances.client) < 0 ? 'DR' : 'CR'}
+                                    </span>
+                                    <span
+                                        title="Office ledger balance"
+                                        aria-label={`Office ledger balance ${ledgerBalances.office}`}
+                                        className={cn(
+                                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums',
+                                            parseFloat(ledgerBalances.office) < 0
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-amber-200 bg-amber-50 text-amber-800',
+                                        )}
+                                    >
+                                        Office {formatCurrency(Math.abs(parseFloat(ledgerBalances.office)))} {parseFloat(ledgerBalances.office) < 0 ? 'CR' : 'DR'}
+                                    </span>
+                                </>
+                            )}
+                            <Link href="/accounts" className="text-xs text-primary hover:underline">All accounts</Link>
+                        </div>
                     </CardHeader>
                     <CardContent className="p-0">
                         {matter.trust_entries?.length ? (
@@ -2709,7 +2726,19 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                             <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                                         </span>
                                         <div className="min-w-0 flex-1">
-                                            <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Opened</p>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Opened</p>
+                                                {canEditDates && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={openOpenedDialog}
+                                                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        <Pencil className="h-3 w-3" />
+                                                        Edit
+                                                    </button>
+                                                )}
+                                            </div>
                                             <p className="text-sm font-semibold text-foreground">{formatDate(matter.opened_at)}</p>
                                         </div>
                                     </div>
@@ -3350,6 +3379,86 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         <Button disabled={!hearingDate || hearingSaving} onClick={saveHearing}>
                             {hearingSaving ? 'Saving…' : 'Save'}
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── Opened Date Dialog ── */}
+            <Dialog open={openedDialogOpen} onOpenChange={setOpenedDialogOpen}>
+                <DialogContent className="max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Calendar className="h-5 w-5 text-emerald-600" />
+                            Opened Date
+                        </DialogTitle>
+                        <DialogDescription>{matter.name}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3 py-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="show_opened_date">Date opened</Label>
+                            <Input
+                                id="show_opened_date"
+                                type="date"
+                                value={openedDate}
+                                onChange={(e) => setOpenedDate(e.target.value)}
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setOpenedDialogOpen(false)} disabled={openedSaving}>
+                            Cancel
+                        </Button>
+                        <Button disabled={!openedDate || openedSaving} onClick={saveOpened}>
+                            {openedSaving ? 'Saving…' : 'Save'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── Contacts Dialog ── */}
+            <Dialog open={contactsDialogOpen} onOpenChange={setContactsDialogOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Users className="h-5 w-5 text-primary" />
+                            Contacts
+                        </DialogTitle>
+                        <DialogDescription>{matter.name} — {matter.contacts?.length || 0} linked contact{(matter.contacts?.length || 0) !== 1 ? 's' : ''}.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2 py-2 max-h-[400px] overflow-y-auto">
+                        {matter.contacts && matter.contacts.length > 0 ? (
+                            matter.contacts.map((contact: any) => (
+                                <Link
+                                    key={contact.id}
+                                    href={`/contacts/${contact.id}`}
+                                    onClick={() => setContactsDialogOpen(false)}
+                                    className="flex items-center gap-3 group p-3 rounded-[10px] border border-border/60 hover:border-primary/40 hover:bg-muted/40 transition-colors"
+                                >
+                                    <span className="h-9 w-9 rounded-full bg-muted text-muted-foreground text-sm font-bold flex items-center justify-center shrink-0 group-hover:bg-primary group-hover:text-white transition-colors">
+                                        {(contact.full_name || contact.name)[0].toUpperCase()}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold group-hover:text-primary transition-colors truncate">{contact.full_name || contact.name}</p>
+                                        <p className="text-xs text-muted-foreground truncate">{contact.email || contact.phone || 'No contact details'}</p>
+                                    </div>
+                                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground bg-muted rounded-full px-2 py-0.5 shrink-0">
+                                        {(contact.pivot?.role || 'client').replace(/_/g, ' ')}
+                                    </span>
+                                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/30 group-hover:text-primary transition-colors shrink-0" />
+                                </Link>
+                            ))
+                        ) : (
+                            <p className="py-6 text-center text-sm text-muted-foreground italic">No contacts linked to this matter.</p>
+                        )}
+                    </div>
+                    <DialogFooter className="gap-2 sm:justify-between">
+                        <Button asChild variant="outline">
+                            <Link href="/contacts" onClick={() => setContactsDialogOpen(false)}>
+                                <ExternalLink className="h-4 w-4 mr-1" />
+                                View All Contacts
+                            </Link>
+                        </Button>
+                        <Button variant="outline" onClick={() => setContactsDialogOpen(false)}>Close</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

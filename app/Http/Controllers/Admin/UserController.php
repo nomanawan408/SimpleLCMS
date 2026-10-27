@@ -205,9 +205,19 @@ class UserController extends Controller
      * never firm_admin/super_admin, and never a role change on themselves
      * (no self-promotion). Ordinary assignments stay open so delegated
      * user management actually works.
+     *
+     * Firm admins manage everyone else's roles, but they may not strip their
+     * own firm_admin role -- that would lock them out of administration with
+     * no way back (super_admin can still fix it from the platform console).
      */
     private function assertRoleAssignable(User $actor, Role $role, ?User $target = null): void
     {
+        // Nobody may change their own role to a different one.
+        if ($target && $target->id === $actor->id
+            && ! in_array($role->name, $target->roles->pluck('name')->all(), true)) {
+            abort(403, 'You cannot change your own role.');
+        }
+
         if ($actor->isFirmAdmin()) {
             return;
         }
@@ -216,10 +226,6 @@ class UserController extends Controller
             403,
             'Only a firm admin can grant this role.'
         );
-        if ($target && $target->id === $actor->id
-            && ! in_array($role->name, $target->roles->pluck('name')->all(), true)) {
-            abort(403, 'You cannot change your own role.');
-        }
     }
 
     /**

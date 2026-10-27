@@ -87,6 +87,11 @@ class UserController extends Controller
         $user->update($validated);
 
         if (isset($validated['role'])) {
+            // Nobody may strip their own top-level role -- that would lock
+            // them out of the console with no way back.
+            abort_if($user->id === $request->user()->id
+                && ! $request->user()->hasRole($validated['role']), 403,
+                'You cannot change your own role.');
             $user->syncRoles([$validated['role']]);
         }
 

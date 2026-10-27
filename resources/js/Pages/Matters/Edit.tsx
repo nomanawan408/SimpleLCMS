@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { hasAnyPermission } from '@/lib/utils';
-import { ArrowLeft, Trash2, Info } from 'lucide-react';
+import { ArrowLeft, Trash2, Info, CircleCheck, RotateCcw, AlertTriangle } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { User, Contact, Matter, PageProps } from '@/types';
 
 interface Props {
@@ -73,6 +75,19 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
         }
     };
 
+    // ── Close / Reopen ──
+    const isClosed = matter.status === 'closed' || matter.status === 'archived';
+    const [statusDialog, setStatusDialog] = useState<null | 'close' | 'reopen'>(null);
+    const [statusSaving, setStatusSaving] = useState(false);
+
+    function submitStatusChange(next: 'closed' | 'open') {
+        setStatusSaving(true);
+        router.patch(`/matters/${matter.id}`, { status: next }, {
+            preserveScroll: true,
+            onFinish: () => { setStatusSaving(false); setStatusDialog(null); },
+        });
+    }
+
     return (
         <AppLayout title={`Edit ${matter.name}`}>
             <Head title={`Edit ${matter.name}`} />
@@ -85,12 +100,39 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                             Back to Matter
                         </Link>
                     </Button>
-                    {canDeleteMatter && (
-                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={handleDelete}>
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete
-                    </Button>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {isClosed ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                type="button"
+                                disabled={statusSaving}
+                                onClick={() => setStatusDialog('reopen')}
+                                className="border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary"
+                            >
+                                <RotateCcw className="h-4 w-4 mr-1" />
+                                Reopen
+                            </Button>
+                        ) : (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                type="button"
+                                disabled={statusSaving}
+                                onClick={() => setStatusDialog('close')}
+                                className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
+                            >
+                                <CircleCheck className="h-4 w-4 mr-1" />
+                                Mark as Closed
+                            </Button>
+                        )}
+                        {canDeleteMatter && (
+                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={handleDelete}>
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Delete
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 <Card className="surface-card">
@@ -184,6 +226,8 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                                             <SelectItem value="immigration">Immigration</SelectItem>
                                             <SelectItem value="criminal">Criminal</SelectItem>
                                             <SelectItem value="personal_injury">Personal Injury</SelectItem>
+                                            <SelectItem value="discrimination">Discrimination</SelectItem>
+                                            <SelectItem value="civil_litigation">Civil Litigation</SelectItem>
                                             <SelectItem value="custom">Custom</SelectItem>
                                         </SelectContent>
                                     </Select>
@@ -438,6 +482,52 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                     </CardContent>
                 </Card>
             </div>
+
+            {/* ── Close / Reopen confirmation ── */}
+            <Dialog open={statusDialog !== null} onOpenChange={(open) => { if (!open) setStatusDialog(null); }}>
+                <DialogContent className="max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            {statusDialog === 'reopen' ? (
+                                <><RotateCcw className="h-5 w-5 text-primary" />Reopen this matter?</>
+                            ) : (
+                                <><CircleCheck className="h-5 w-5 text-emerald-600" />Close this matter?</>
+                            )}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {statusDialog === 'reopen'
+                                ? 'The matter returns to the Opened tab and back into the Open counts.'
+                                : 'Closing moves the matter to the Closed tab and out of the Open counts. Time entries, documents, invoices and history are kept.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {statusDialog === 'close' && (
+                        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                            <p className="flex items-start gap-2 text-xs font-medium text-amber-800">
+                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                You are about to close this matter. This will make it read-only for most users.
+                            </p>
+                        </div>
+                    )}
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setStatusDialog(null)} disabled={statusSaving}>
+                            Cancel
+                        </Button>
+                        {statusDialog === 'reopen' ? (
+                            <Button onClick={() => submitStatusChange('open')} disabled={statusSaving}>
+                                {statusSaving ? 'Reopening…' : 'Reopen Matter'}
+                            </Button>
+                        ) : (
+                            <Button
+                                onClick={() => submitStatusChange('closed')}
+                                disabled={statusSaving}
+                                className="bg-emerald-600 hover:bg-emerald-700"
+                            >
+                                {statusSaving ? 'Closing…' : 'Close Matter'}
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

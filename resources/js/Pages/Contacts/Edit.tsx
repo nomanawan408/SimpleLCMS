@@ -36,6 +36,7 @@ export default function EditContact({ contact }: Props) {
         last_name: contact.last_name || '',
         name: contact.name,
         email: contact.email || '',
+        email_secondary: contact.email_secondary || '',
         phone: contact.phone || '',
         phone_secondary: contact.phone_secondary || '',
         company_number: contact.company_number || '',
@@ -219,11 +220,31 @@ export default function EditContact({ contact }: Props) {
                                 </div>
 
                                 <div className="space-y-3">
+                                    <Label htmlFor="email_secondary" className="text-sm font-medium">Secondary Email</Label>
+                                    <Input
+                                        id="email_secondary"
+                                        type="email"
+                                        value={data.email_secondary}
+                                        onChange={(e) => setData('email_secondary', e.target.value)}
+                                        className="h-11"
+                                    />
+                                </div>
+                                <div className="space-y-3">
                                     <Label htmlFor="phone" className="text-sm font-medium">Phone</Label>
                                     <Input
                                         id="phone"
                                         value={data.phone}
                                         onChange={(e) => setData('phone', e.target.value)}
+                                        className="h-11"
+                                    />
+                                </div>
+
+                                <div className="space-y-3">
+                                    <Label htmlFor="phone_secondary" className="text-sm font-medium">Secondary Phone</Label>
+                                    <Input
+                                        id="phone_secondary"
+                                        value={data.phone_secondary}
+                                        onChange={(e) => setData('phone_secondary', e.target.value)}
                                         className="h-11"
                                     />
                                 </div>

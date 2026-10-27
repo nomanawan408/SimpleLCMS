@@ -22,7 +22,7 @@ class Contact extends Model
 
     protected $fillable = [
         'firm_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name',
-        'name', 'email', 'phone', 'phone_secondary',
+        'name', 'email', 'email_secondary', 'phone', 'phone_secondary',
         'address', 'national_insurance_number', 'dob', 'company_number',
         'contact_person_name', 'contact_person_email', 'contact_person_phone',
         'id_verification_status', 'source', 'source_detail', 'tags', 'gdpr_consent_at',

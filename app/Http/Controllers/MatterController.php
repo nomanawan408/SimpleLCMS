@@ -59,6 +59,16 @@ class MatterController extends Controller
             $query->where('priority', $request->priority);
         }
 
+        // Opened-at date range: matters opened between date_from and date_to
+        // (inclusive). Compare date-only so "10 Aug 2026" matches anything
+        // opened on that day regardless of the stored time.
+        if ($request->filled('date_from')) {
+            $query->whereDate('opened_at', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('opened_at', '<=', $request->date_to);
+        }
+
         if ($request->filled('search')) {
             $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', "%{$request->search}%")
@@ -128,7 +138,7 @@ class MatterController extends Controller
 
         return Inertia::render('Matters/Index', [
             'matters' => $matters,
-            'filters' => [...$request->only('status', 'practice_area', 'priority', 'search'), 'category' => $category, 'per_page' => $perPage, 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
+            'filters' => [...$request->only('status', 'practice_area', 'priority', 'search', 'date_from', 'date_to'), 'category' => $category, 'per_page' => $perPage, 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
             'counts' => $counts,
             'buckets' => $buckets,
             'tablePreferences' => $tablePreferences,

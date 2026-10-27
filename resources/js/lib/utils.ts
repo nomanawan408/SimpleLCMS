@@ -221,6 +221,8 @@ export const PRACTICE_AREA_LABELS: Record<string, string> = {
     immigration: 'Immigration',
     criminal: 'Criminal',
     personal_injury: 'Personal Injury',
+    discrimination: 'Discrimination',
+    civil_litigation: 'Civil Litigation',
     custom: 'Custom',
 };
 

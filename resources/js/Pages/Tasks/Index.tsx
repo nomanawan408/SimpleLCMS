@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 import { Textarea } from '@/components/ui/textarea';
-import { formatDate, cn, matterComboboxOptions, hasAnyPermission, shortName } from '@/lib/utils';
+import { formatDate, cn, matterComboboxOptions, hasAnyPermission, shortName, splitDateTime } from '@/lib/utils';
 import { Plus, Pencil, Trash2, Search, X, CheckSquare } from 'lucide-react';
 import type { Task, PaginatedData, PageProps } from '@/types';
 
@@ -122,7 +122,9 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
             description: task.description ?? '',
             matter_id: task.matter_id ?? '',
             assignee_id: task.assignee_id ?? '',
-            due_date: task.due_date ?? '',
+            // Deadlines carry a time (default 16:00); the date input only
+            // accepts YYYY-MM-DD, so strip it to the day or the field is blank.
+            due_date: splitDateTime(task.due_date)[0],
             priority: task.priority,
             status: task.status,
         });
@@ -139,7 +141,16 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
         };
         if (form.matter_id) data.matter_id = form.matter_id;
         if (form.assignee_id) data.assignee_id = form.assignee_id;
-        if (form.due_date) data.due_date = form.due_date;
+        if (form.due_date) {
+            // The input is date-only but the stored value has a time: keep
+            // the original instant when the day is unchanged, and carry its
+            // time-of-day onto a new day otherwise.
+            const originalDue = editing?.due_date ?? null;
+            const originalTime = splitDateTime(originalDue)[1];
+            data.due_date = originalDue && splitDateTime(originalDue)[0] === form.due_date
+                ? originalDue
+                : (originalTime ? `${form.due_date} ${originalTime}` : form.due_date);
+        }
 
         if (editing) {
             router.put(`/tasks/${editing.id}`, data, {

@@ -51,7 +51,10 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         last_name: '',
         name: '',
         email: '',
+        email_secondary: '',
         phone: '',
+        phone_secondary: '',
+        address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' },
     });
 
     const { data, setData, post, processing, errors } = useForm({
@@ -96,7 +99,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
 
     const openContactModal = () => {
         setContactModalError(null);
-        setNewContact({ type: 'individual', prefix: '', first_name: '', middle_name: '', last_name: '', name: '', email: '', phone: '' });
+        setNewContact({ type: 'individual', prefix: '', first_name: '', middle_name: '', last_name: '', name: '', email: '', email_secondary: '', phone: '', phone_secondary: '', address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' } });
         setContactModalOpen(true);
     };
 
@@ -129,7 +132,10 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                     last_name: newContact.last_name || null,
                     name: composedName,
                     email: newContact.email || null,
+                    email_secondary: newContact.email_secondary || null,
                     phone: newContact.phone || null,
+                    phone_secondary: newContact.phone_secondary || null,
+                    address: newContact.address,
                 }),
             });
 
@@ -289,6 +295,8 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                             <SelectItem value="immigration">Immigration</SelectItem>
                                             <SelectItem value="criminal">Criminal</SelectItem>
                                             <SelectItem value="personal_injury">Personal Injury</SelectItem>
+                                            <SelectItem value="discrimination">Discrimination</SelectItem>
+                                            <SelectItem value="civil_litigation">Civil Litigation</SelectItem>
                                             <SelectItem value="custom">Custom</SelectItem>
                                         </SelectContent>
                                     </Select>
@@ -659,6 +667,15 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 />
                             </div>
                             <div className="space-y-2">
+                                <Label className="text-sm font-medium">Secondary Email</Label>
+                                <Input
+                                    value={newContact.email_secondary}
+                                    onChange={(e) => setNewContact((p) => ({ ...p, email_secondary: e.target.value }))}
+                                    className="h-11"
+                                    placeholder="name@example.com"
+                                />
+                            </div>
+                            <div className="space-y-2">
                                 <Label className="text-sm font-medium">Phone</Label>
                                 <Input
                                     value={newContact.phone}
@@ -667,7 +684,58 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                     placeholder="Phone number"
                                 />
                             </div>
+                            <div className="space-y-2">
+                                <Label className="text-sm font-medium">Secondary Phone</Label>
+                                <Input
+                                    value={newContact.phone_secondary}
+                                    onChange={(e) => setNewContact((p) => ({ ...p, phone_secondary: e.target.value }))}
+                                    className="h-11"
+                                    placeholder="Phone number"
+                                />
+                            </div>
                         </div>
+
+                            <div className="space-y-2">
+                                <Label className="text-sm font-medium">Address</Label>
+                                <Input
+                                    value={newContact.address.line1}
+                                    onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, line1: e.target.value } }))}
+                                    className="h-11 mb-2"
+                                    placeholder="Address Line 1"
+                                />
+                                <Input
+                                    value={newContact.address.line2}
+                                    onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, line2: e.target.value } }))}
+                                    className="h-11 mb-2"
+                                    placeholder="Address Line 2"
+                                />
+                                <div className="grid grid-cols-3 gap-2">
+                                    <Input
+                                        value={newContact.address.city}
+                                        onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, city: e.target.value } }))}
+                                        className="h-11"
+                                        placeholder="City"
+                                    />
+                                    <Input
+                                        value={newContact.address.county}
+                                        onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, county: e.target.value } }))}
+                                        className="h-11"
+                                        placeholder="County"
+                                    />
+                                    <Input
+                                        value={newContact.address.postcode}
+                                        onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, postcode: e.target.value } }))}
+                                        className="h-11"
+                                        placeholder="Postcode"
+                                    />
+                                </div>
+                                <Input
+                                    value={newContact.address.country}
+                                    onChange={(e) => setNewContact((p) => ({ ...p, address: { ...p.address, country: e.target.value } }))}
+                                    className="h-11"
+                                    placeholder="Country"
+                                />
+                            </div>
 
                         {contactModalError && <p className="text-sm text-destructive">{contactModalError}</p>}
                     </div>

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->string('name');
             $table->text('description')->nullable();
             $table->enum('status', ['open', 'pending_court_date', 'awaiting_client', 'awaiting_opponent', 'on_hold', 'closed', 'archived'])->default('open');
-            $table->enum('practice_area', ['conveyancing', 'family_law', 'litigation', 'employment', 'wills_probate', 'corporate', 'immigration', 'criminal', 'personal_injury', 'custom'])->default('litigation');
+            $table->enum('practice_area', ['conveyancing', 'family_law', 'litigation', 'employment', 'wills_probate', 'corporate', 'immigration', 'criminal', 'personal_injury', 'discrimination', 'civil_litigation', 'custom'])->default('litigation');
             $table->enum('fee_arrangement', ['hourly_rate', 'fixed_fee', 'contingency', 'retainer'])->default('hourly_rate');
             $table->uuid('responsible_user_id')->nullable();
             $table->uuid('originating_user_id')->nullable();
