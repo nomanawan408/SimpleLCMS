@@ -152,7 +152,7 @@ class BackupArchive
         // Only regular files and directories may be restored. Links, devices
         // and FIFOs would let extraction write through a path outside the
         // restore directory or produce something other than a document.
-        $verbose = new Process(['tar', '-tvzf', $archivePath]);
+        $verbose = new Process(['tar', '-tvzf', $archivePath], null, null, null, 0);
         $verbose->mustRun();
 
         foreach (preg_split('/\R/', trim($verbose->getOutput())) ?: [] as $line) {
@@ -161,7 +161,7 @@ class BackupArchive
             }
         }
 
-        $listing = new Process(['tar', '-tzf', $archivePath]);
+        $listing = new Process(['tar', '-tzf', $archivePath], null, null, null, 0);
         $listing->mustRun();
 
         $members = array_values(array_filter(array_map(
@@ -198,7 +198,7 @@ class BackupArchive
 
         $manifestProcess = new Process([
             'tar', '-xzOf', $archivePath, '--occurrence=1', "{$topLevel}/manifest.json",
-        ]);
+        ], null, null, null, 0);
         $manifestProcess->run();
 
         $manifest = $manifestProcess->isSuccessful()
@@ -270,7 +270,11 @@ class BackupArchive
         }
 
         $process = new Process(
-            ['tar', '-xzOf', $archivePath, '--wildcards', '--occurrence=1', '*/manifest.json']
+            ['tar', '-xzOf', $archivePath, '--wildcards', '--occurrence=1', '*/manifest.json'],
+            null,
+            null,
+            null,
+            0
         );
         $process->run();
 

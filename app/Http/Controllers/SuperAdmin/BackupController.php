@@ -7,6 +7,7 @@ use App\Support\BackupArchive;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Response;
 use Inertia\Inertia;
 use Symfony\Component\Process\Process;
@@ -152,14 +153,29 @@ class BackupController extends Controller
 
         try {
             $exitCode = Artisan::call('app:restore', $options);
+            $output = trim(Artisan::output());
         } catch (\Exception $e) {
             report($e);
 
-            return back()->with('error', 'Restore failed. See the application log for details.');
+            return back()->with('error', 'Restore failed: '.$e->getMessage());
         }
 
         if ($exitCode !== 0) {
-            return back()->with('error', 'Restore failed. See the application log for details.');
+            Log::error('Backup restore failed', [
+                'filename' => basename($backupPath),
+                'exit_code' => $exitCode,
+                'output' => $output,
+            ]);
+
+            $reason = collect(preg_split('/\R/', $output) ?: [])
+                ->map(fn (string $line) => trim($line))
+                ->filter()
+                ->last();
+
+            return back()->with(
+                'error',
+                'Restore failed: '.mb_strimwidth($reason ?: 'the restore command exited with an error. See the application log.', 0, 500, '…')
+            );
         }
 
         activity()->causedBy($request->user())->log('backup_restore_completed');
@@ -390,14 +406,31 @@ class BackupController extends Controller
 
         try {
             $exitCode = Artisan::call('app:restore', $options);
+            $output = trim(Artisan::output());
         } catch (\Exception $e) {
             report($e);
 
-            return back()->with('error', 'Restore failed. See the application log for details.');
+            return back()->with('error', 'Restore failed: '.$e->getMessage());
         }
 
         if ($exitCode !== 0) {
-            return back()->with('error', 'Restore failed. See the application log for details.');
+            Log::error('Backup restore failed', [
+                'filename' => $filename,
+                'exit_code' => $exitCode,
+                'output' => $output,
+            ]);
+
+            // Surface the command's own last message: "tar: unrecognized
+            // option ..." is far more useful than "see the log".
+            $reason = collect(preg_split('/\R/', $output) ?: [])
+                ->map(fn (string $line) => trim($line))
+                ->filter()
+                ->last();
+
+            return back()->with(
+                'error',
+                'Restore failed: '.mb_strimwidth($reason ?: 'the restore command exited with an error. See the application log.', 0, 500, '…')
+            );
         }
 
         activity()->causedBy($request->user())

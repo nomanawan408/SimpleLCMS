@@ -55,6 +55,8 @@ class RestoreCommand extends Command
         $start = now();
         $this->info("Starting restore at {$start->format('Y-m-d H:i:s')}");
 
+        $tempDir = null;
+
         try {
             // Create temp directory
             $tempDir = BackupArchive::directory().'/temp_restore_'.bin2hex(random_bytes(8));
@@ -119,6 +121,10 @@ class RestoreCommand extends Command
 
             return Command::SUCCESS;
         } catch (\Exception $e) {
+            if ($tempDir !== null) {
+                $this->cleanupTempDir($tempDir);
+            }
+
             $this->error('Restore failed: '.$e->getMessage());
 
             return Command::FAILURE;
@@ -130,7 +136,9 @@ class RestoreCommand extends Command
         // Refuse absolute paths, parent-directory traversal, links and special
         // files in archive members, so extraction cannot write outside
         // $targetDir or leave a symlink pointing there.
-        $verbose = new Process(['tar', '-tvzf', $archivePath]);
+        //
+        // No timeout: a multi-gigabyte archive legitimately takes minutes.
+        $verbose = new Process(['tar', '-tvzf', $archivePath], null, null, null, 0);
         $verbose->mustRun();
 
         foreach (preg_split('/\R/', trim($verbose->getOutput())) ?: [] as $line) {
@@ -139,7 +147,7 @@ class RestoreCommand extends Command
             }
         }
 
-        $listing = new Process(['tar', '-tzf', $archivePath]);
+        $listing = new Process(['tar', '-tzf', $archivePath], null, null, null, 0);
         $listing->mustRun();
 
         foreach (preg_split('/\R/', trim($listing->getOutput())) ?: [] as $member) {
@@ -152,19 +160,21 @@ class RestoreCommand extends Command
             }
         }
 
+        // GNU tar strips leading "/" by default and every member was checked
+        // above, so no extra option is needed (and GNU tar 1.35 rejects the
+        // "--no-absolute-names" spelling outright).
         $process = new Process([
             'tar', '-xzf', $archivePath,
             '-C', $targetDir,
-            '--no-absolute-names',
             '--no-overwrite-dir',
             '--no-same-owner',
-        ]);
+        ], null, null, null, 0);
 
         $process->mustRun();
 
         // Belt and braces: even if a tar implementation lists something
         // unexpectedly, nothing extracted may be a link.
-        $links = new Process(['find', $targetDir, '-type', 'l']);
+        $links = new Process(['find', $targetDir, '-type', 'l'], null, null, null, 0);
         $links->mustRun();
 
         if (trim($links->getOutput()) !== '') {
@@ -220,7 +230,7 @@ class RestoreCommand extends Command
             $database,
         ];
 
-        return new Process($command, null, ['MYSQL_PWD' => $password], fopen($sqlFile, 'r'), 300);
+        return new Process($command, null, ['MYSQL_PWD' => $password], fopen($sqlFile, 'r'), 3600);
     }
 
     private function createPostgresRestoreProcess(array $config, string $sqlFile): Process
@@ -265,7 +275,7 @@ class RestoreCommand extends Command
             $database,
         ];
 
-        return new Process($command, null, $env, fopen($sqlFile, 'r'), 300);
+        return new Process($command, null, $env, fopen($sqlFile, 'r'), 3600);
     }
 
     private function createSqliteRestoreProcess(array $config, string $sqlFile): Process
@@ -280,7 +290,7 @@ class RestoreCommand extends Command
         // Restore using sqlite3 CLI
         $command = ['sqlite3', $database];
 
-        return new Process($command, null, null, fopen($sqlFile, 'r'), 300);
+        return new Process($command, null, null, fopen($sqlFile, 'r'), 3600);
     }
 
     private function restoreStorage(string $storageBackupDir): void
@@ -291,7 +301,7 @@ class RestoreCommand extends Command
         if (is_dir($targetPath)) {
             // Passing "path/*" to Process is a literal argument, not a glob,
             // so the old form silently cleared nothing.
-            $clearProcess = new Process(['find', $targetPath, '-mindepth', '1', '-delete']);
+            $clearProcess = new Process(['find', $targetPath, '-mindepth', '1', '-delete'], null, null, null, 0);
             $clearProcess->mustRun();
         } else {
             mkdir($targetPath, 0755, true);
@@ -299,7 +309,7 @@ class RestoreCommand extends Command
 
         // Copy backup files
         if (is_dir($storageBackupDir)) {
-            $copyProcess = new Process(['cp', '-r', "{$storageBackupDir}/.", $targetPath]);
+            $copyProcess = new Process(['cp', '-r', "{$storageBackupDir}/.", $targetPath], null, null, null, 0);
             $copyProcess->mustRun();
         }
     }

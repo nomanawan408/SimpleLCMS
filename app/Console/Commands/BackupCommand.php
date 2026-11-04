@@ -122,7 +122,7 @@ class BackupCommand extends Command
 
         // MYSQL_PWD rather than --password=: process arguments are readable by
         // any local account via /proc, the environment is not.
-        return new Process($command, null, ['MYSQL_PWD' => $password], null, 300);
+        return new Process($command, null, ['MYSQL_PWD' => $password], null, 3600);
     }
 
     private function createPostgresDumpProcess(array $config): Process
@@ -149,7 +149,7 @@ class BackupCommand extends Command
             $database,
         ];
 
-        return new Process($command, null, $env, null, 300);
+        return new Process($command, null, $env, null, 3600);
     }
 
     private function createSqliteDumpProcess(array $config): Process
@@ -161,7 +161,7 @@ class BackupCommand extends Command
 
         $command = ['sqlite3', $database, '.dump'];
 
-        return new Process($command, null, null, null, 300);
+        return new Process($command, null, null, null, 3600);
     }
 
     private function backupStorage(string $backupDir): void
@@ -171,7 +171,7 @@ class BackupCommand extends Command
 
         if (is_dir($storagePath)) {
             // Use system cp for efficiency
-            $process = new Process(['cp', '-r', $storagePath, $targetPath]);
+            $process = new Process(['cp', '-r', $storagePath, $targetPath], null, null, null, 0);
             $process->mustRun();
         } else {
             mkdir($targetPath, 0755, true);
@@ -184,7 +184,7 @@ class BackupCommand extends Command
 
         $process = new Process([
             'tar', '-czf', $archivePath, '-C', dirname($backupDir), $backupName,
-        ]);
+        ], null, null, null, 0);
 
         $process->mustRun();
 
