@@ -27,22 +27,22 @@ class RegisterController extends Controller
         $request->validate([
             'firm_name' => ['required', 'string', 'max:255'],
             'full_name' => ['required', 'string', 'max:255'],
-            'email'     => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password'  => ['required', 'confirmed', Password::min(12)],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'confirmed', Password::min(12)],
         ]);
 
         $firm = Firm::create([
-            'name'     => $request->firm_name,
-            'slug'     => Str::slug($request->firm_name) . '-' . Str::random(6),
+            'name' => $request->firm_name,
+            'slug' => Str::slug($request->firm_name).'-'.Str::random(6),
             'timezone' => 'Europe/London',
         ]);
 
         $user = User::create([
-            'firm_id'   => $firm->id,
+            'firm_id' => $firm->id,
             'full_name' => $request->full_name,
-            'email'     => $request->email,
-            'password'  => Hash::make($request->password),
-            'role'      => 'firm_admin',
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'role' => 'firm_admin',
         ]);
 
         $user->assignRole('firm_admin');

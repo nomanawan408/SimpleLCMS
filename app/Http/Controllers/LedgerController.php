@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Http\Requests\Ledger\ReverseLedgerEntryRequest;
 use App\Http\Requests\Ledger\RunReconciliationRequest;
 use App\Http\Requests\Ledger\StoreLedgerEntryRequest;
@@ -22,7 +23,7 @@ use Inertia\Response;
  */
 class LedgerController extends Controller
 {
-    use \App\Http\Controllers\Concerns\SortsIndexTables;
+    use SortsIndexTables;
 
     private function service(Request $request): LedgerService
     {
@@ -63,9 +64,9 @@ class LedgerController extends Controller
         abort_unless($request->user()->is_active && $request->user()->canViewFinances(), 403);
 
         $validated = $request->validate([
-            'account'   => ['nullable', 'in:client,business'],
+            'account' => ['nullable', 'in:client,business'],
             'date_from' => ['nullable', 'date'],
-            'date_to'   => ['nullable', 'date', 'after_or_equal:date_from'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
             'matter_id' => ['nullable', 'uuid'],
         ]);
 
@@ -92,13 +93,13 @@ class LedgerController extends Controller
 
         return Inertia::render('Ledger/CashSheet', [
             'postings' => $postings,
-            'balance'  => $svc->cashSheetBalance(),
-            'matters'  => Matter::where('firm_id', $request->user()->firm_id)
+            'balance' => $svc->cashSheetBalance(),
+            'matters' => Matter::where('firm_id', $request->user()->firm_id)
                 ->visibleTo($request->user())
                 ->orderBy('name')
                 ->get(['id', 'name', 'matter_number'])
                 ->each(fn ($m) => $m->setAppends([])),
-            'filters'  => $request->only('account', 'date_from', 'date_to', 'matter_id'),
+            'filters' => $request->only('account', 'date_from', 'date_to', 'matter_id'),
         ]);
     }
 
@@ -175,14 +176,14 @@ class LedgerController extends Controller
         $sortBy = $request->input('sort_by');
         $sortDir = $this->normalizeSortDir($request->input('sort_dir'));
         $sortApplied = $this->applyTableSort($records, [
-            'as_at'       => ['expr' => 'bank_reconciliations.as_at_date'],
-            'run_on'      => ['expr' => 'bank_reconciliations.reconciliation_date'],
-            'by'          => ['expr' => '(SELECT full_name FROM users WHERE users.id = bank_reconciliations.performed_by)'],
-            'paper'       => ['expr' => 'bank_reconciliations.paper_statement_balance'],
-            'cash_sheet'  => ['expr' => 'bank_reconciliations.system_cash_sheet_balance'],
-            'ledgers'     => ['expr' => 'bank_reconciliations.aggregate_client_ledger_balance'],
+            'as_at' => ['expr' => 'bank_reconciliations.as_at_date'],
+            'run_on' => ['expr' => 'bank_reconciliations.reconciliation_date'],
+            'by' => ['expr' => '(SELECT full_name FROM users WHERE users.id = bank_reconciliations.performed_by)'],
+            'paper' => ['expr' => 'bank_reconciliations.paper_statement_balance'],
+            'cash_sheet' => ['expr' => 'bank_reconciliations.system_cash_sheet_balance'],
+            'ledgers' => ['expr' => 'bank_reconciliations.aggregate_client_ledger_balance'],
             'discrepancy' => ['expr' => 'bank_reconciliations.discrepancy'],
-            'status'      => ['expr' => 'bank_reconciliations.status'],
+            'status' => ['expr' => 'bank_reconciliations.status'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;

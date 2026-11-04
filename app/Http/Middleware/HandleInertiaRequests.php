@@ -23,27 +23,27 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             'auth' => [
                 'user' => $user ? [
-                    'id'           => $user->id,
-                    'full_name'    => $user->full_name,
-                    'email'        => $user->email,
-                    'role'         => $user->role,
-                    'roles'        => $user->getRoleNames(),
-                    'permissions'  => $user->getAllPermissions()->pluck('name'),
-                    'avatar_url'   => $user->avatar_url,
+                    'id' => $user->id,
+                    'full_name' => $user->full_name,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'roles' => $user->getRoleNames(),
+                    'permissions' => $user->getAllPermissions()->pluck('name'),
+                    'avatar_url' => $user->avatar_url,
                     'totp_enabled' => $user->totp_enabled,
-                    'firm'         => $user->firm ? [
-                        'id'             => $user->firm->id,
-                        'name'           => $user->firm->name,
-                        'logo_path'      => $user->firm->logo_path,
-                        'plan'           => $user->firm->plan,
-                        'vat_rate'       => $user->firm->vat_rate,
+                    'firm' => $user->firm ? [
+                        'id' => $user->firm->id,
+                        'name' => $user->firm->name,
+                        'logo_path' => $user->firm->logo_path,
+                        'plan' => $user->firm->plan,
+                        'vat_rate' => $user->firm->vat_rate,
                         'invoice_prefix' => $user->firm->invoice_prefix,
                     ] : null,
                 ] : null,
             ],
             'flash' => [
                 'success' => session('success'),
-                'error'   => session('error'),
+                'error' => session('error'),
                 'warning' => session('warning'),
             ],
             // A cheap single COUNT so the bell's badge is correct on every

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\FinancialTransaction;
 use App\Models\Matter;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,6 +22,7 @@ class LedgerHttpTest extends TestCase
         $user = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($user, 'lawyer');
         $matter->assignees()->syncWithoutDetaching([$user->id]);
+
         return $user;
     }
 
@@ -28,6 +30,7 @@ class LedgerHttpTest extends TestCase
     {
         $user = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($user, 'lawyer');
+
         return $user;
     }
 
@@ -83,7 +86,7 @@ class LedgerHttpTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('financial_transactions', ['matter_id' => $matter->id, 'transaction_type' => 'client_receipt']);
 
-        $txnId = \App\Models\FinancialTransaction::first()->id;
+        $txnId = FinancialTransaction::first()->id;
         $this->actingAsUser($solicitor)
             ->post('/ledger/entries', $this->entryPayload($matter->id, 'client_to_office_transfer'))
             ->assertForbidden();
@@ -105,7 +108,7 @@ class LedgerHttpTest extends TestCase
             ->post('/ledger/entries', $this->entryPayload($matter->id, 'client_to_office_transfer', '200.00'))
             ->assertRedirect()->assertSessionHasNoErrors();
 
-        $txnId = \App\Models\FinancialTransaction::where('transaction_type', 'client_receipt')->first()->id;
+        $txnId = FinancialTransaction::where('transaction_type', 'client_receipt')->first()->id;
         $this->actingAsUser($admin)
             ->post("/ledger/reversals/{$txnId}", ['narrative' => 'Should fail: only 300 left'])
             ->assertSessionHasErrors('amount');
@@ -153,7 +156,7 @@ class LedgerHttpTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
         $this->actingAsUser($admin)->post('/ledger/entries', $this->entryPayload($matter->id))->assertRedirect();
-        $txnId = \App\Models\FinancialTransaction::first()->id;
+        $txnId = FinancialTransaction::first()->id;
 
         foreach (['patch', 'put', 'delete'] as $method) {
             $this->actingAsUser($admin)->{$method}("/ledger/entries/{$txnId}", [])->assertNotFound();

@@ -18,15 +18,15 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'firm_id'           => Firm::factory(),
-            'full_name'         => fake()->name(),
-            'email'             => fake()->unique()->safeEmail(),
+            'firm_id' => Firm::factory(),
+            'full_name' => fake()->name(),
+            'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password'          => static::$password ??= Hash::make('password'),
-            'role'              => 'lawyer',
-            'is_active'         => true,
-            'totp_enabled'      => false,
-            'remember_token'    => Str::random(10),
+            'password' => static::$password ??= Hash::make('password'),
+            'role' => 'lawyer',
+            'is_active' => true,
+            'totp_enabled' => false,
+            'remember_token' => Str::random(10),
         ];
     }
 

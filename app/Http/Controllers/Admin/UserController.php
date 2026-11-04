@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\User;
+use App\Rules\AssignableRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class UserController extends Controller
 {
@@ -31,9 +34,9 @@ class UserController extends Controller
         // The shared lawyer template is never offered: each firm assigns
         // its own lawyer row (provisioned at firm creation).
         $roles = Role::where(function ($q) use ($firmId) {
-                $q->where('firm_id', $firmId)->orWhereNull('firm_id');
-            })
-            ->whereNotIn('name', \App\Rules\AssignableRole::PLATFORM_ROLES)
+            $q->where('firm_id', $firmId)->orWhereNull('firm_id');
+        })
+            ->whereNotIn('name', AssignableRole::PLATFORM_ROLES)
             ->where(function ($q) {
                 $q->where('name', '!=', 'lawyer')->orWhereNotNull('firm_id');
             })
@@ -43,20 +46,20 @@ class UserController extends Controller
 
         return Inertia::render('Admin/Users/Index', [
             'users' => $users->map(fn ($user) => [
-                'id'            => $user->id,
-                'full_name'     => $user->full_name,
-                'email'         => $user->email,
-                'role'          => $user->role,
-                'roles'         => $user->roles->pluck('name')->toArray(),
-                'phone'         => $user->phone,
+                'id' => $user->id,
+                'full_name' => $user->full_name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'roles' => $user->roles->pluck('name')->toArray(),
+                'phone' => $user->phone,
                 'rate_per_hour' => $user->rate_per_hour,
-                'is_active'         => $user->is_active,
+                'is_active' => $user->is_active,
                 'can_view_finances' => $user->hasPermissionTo('view_finances'),
                 'can_manage_finances' => $user->hasPermissionTo('manage_finances'),
-                'totp_enabled'      => $user->totp_enabled,
+                'totp_enabled' => $user->totp_enabled,
                 'last_login_at' => $user->last_login_at,
-                'avatar_url'    => $user->avatar_url,
-                'created_at'    => $user->created_at,
+                'avatar_url' => $user->avatar_url,
+                'created_at' => $user->created_at,
             ]),
             'availableRoles' => $roles,
         ]);
@@ -83,10 +86,10 @@ class UserController extends Controller
         $this->assertRoleAssignable($request->user(), $role);
         $this->assertFlaggable($request->user(), $financeFlags);
 
-        $user = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $firmId, $role, $financeFlags) {
+        $user = DB::transaction(function () use ($validated, $firmId, $role, $financeFlags) {
             $user = User::create([
                 ...$validated,
-                'firm_id'  => $firmId,
+                'firm_id' => $firmId,
                 'password' => $validated['password'],
                 // The administrator entered this address and set the password, so
                 // the account starts verified rather than emailing the new user.
@@ -176,7 +179,7 @@ class UserController extends Controller
 
         abort_unless($role, 403);
         abort_unless(
-            in_array($name, \App\Rules\AssignableRole::GRANTABLE_ROLES, true)
+            in_array($name, AssignableRole::GRANTABLE_ROLES, true)
                 || $role->firm_id === $actor->firm_id,
             403
         );
@@ -266,7 +269,7 @@ class UserController extends Controller
         // User-level grants do not flush Spatie's cache (only Role writes
         // do), so long-lived processes would keep serving the old access.
         if ($changed) {
-            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+            app()[PermissionRegistrar::class]->forgetCachedPermissions();
         }
     }
 

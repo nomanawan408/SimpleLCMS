@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Task;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -97,7 +98,7 @@ class SearchTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
         Invoice::factory()->forMatter($matter)->create(['invoice_number' => 'INV-2026-0099']);
 
-        $staff = \App\Models\User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $staff = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($staff, 'lawyer');
         $this->assignToMatter($staff, $matter);
 

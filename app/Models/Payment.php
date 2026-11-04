@@ -12,6 +12,7 @@ class Payment extends Model
     use BelongsToFirm, HasUuids;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -21,11 +22,18 @@ class Payment extends Model
     protected function casts(): array
     {
         return [
-            'amount'  => 'decimal:2',
+            'amount' => 'decimal:2',
             'paid_at' => 'datetime',
         ];
     }
 
-    public function firm(): BelongsTo { return $this->belongsTo(Firm::class); }
-    public function invoice(): BelongsTo { return $this->belongsTo(Invoice::class); }
+    public function firm(): BelongsTo
+    {
+        return $this->belongsTo(Firm::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
 }

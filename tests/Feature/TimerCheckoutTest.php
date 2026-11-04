@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Matter;
+use App\Models\TimeEntry;
 use App\Models\TimeSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,7 +38,7 @@ class TimerCheckoutTest extends TestCase
         $this->actingAsUser($admin)->postJson('/time/checkout')->assertOk();
 
         $this->assertDatabaseMissing('time_sessions', ['user_id' => $admin->id]);
-        $this->assertSame(1, \App\Models\TimeEntry::where('user_id', $admin->id)->count());
+        $this->assertSame(1, TimeEntry::where('user_id', $admin->id)->count());
     }
 
     public function test_double_checkout_does_not_duplicate_entries(): void
@@ -49,7 +50,7 @@ class TimerCheckoutTest extends TestCase
         $this->actingAsUser($admin)->postJson('/time/checkout')->assertOk();
         $this->actingAsUser($admin)->postJson('/time/checkout')->assertStatus(404);
 
-        $this->assertSame(1, \App\Models\TimeEntry::where('user_id', $admin->id)->count());
+        $this->assertSame(1, TimeEntry::where('user_id', $admin->id)->count());
     }
 
     public function test_second_checkin_conflict_names_the_matter_holding_the_timer(): void
@@ -86,6 +87,6 @@ class TimerCheckoutTest extends TestCase
         // No rate at checkout: the check-in rate carries over, not the default.
         $this->actingAsUser($admin)->postJson('/time/checkout')->assertOk();
 
-        $this->assertSame(250.0, (float) \App\Models\TimeEntry::where('user_id', $admin->id)->first()->rate);
+        $this->assertSame(250.0, (float) TimeEntry::where('user_id', $admin->id)->first()->rate);
     }
 }

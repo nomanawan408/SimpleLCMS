@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Task;
@@ -21,8 +22,8 @@ class SearchAuditTest extends TestCase
     public function test_contacts_search_filters_without_error(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
-        \App\Models\Contact::factory()->forFirm($firm)->create(['name' => 'Amelia Hart', 'email' => 'amelia@example.com']);
-        \App\Models\Contact::factory()->forFirm($firm)->create(['name' => 'Brian Cole', 'email' => 'brian@example.com']);
+        Contact::factory()->forFirm($firm)->create(['name' => 'Amelia Hart', 'email' => 'amelia@example.com']);
+        Contact::factory()->forFirm($firm)->create(['name' => 'Brian Cole', 'email' => 'brian@example.com']);
 
         $this->actingAsUser($admin)->get('/contacts?search=Amelia')
             ->assertOk()
@@ -94,7 +95,7 @@ class SearchAuditTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         foreach (["o'brien", '100%', 'under_score', '"quoted"'] as $q) {
-            $this->actingAsUser($admin)->getJson('/search?q=' . urlencode($q))->assertOk();
+            $this->actingAsUser($admin)->getJson('/search?q='.urlencode($q))->assertOk();
         }
     }
 

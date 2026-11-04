@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Contact;
 use App\Models\Matter;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -133,7 +135,7 @@ class MatterAssignmentAccessTest extends TestCase
         $this->assignFirmRole($junior, 'lawyer');
         // A custom role (e.g. "junior lawyer") must still appear: assignment
         // is controlled separately, never by hiding people from the picker.
-        $custom = \Spatie\Permission\Models\Role::create([
+        $custom = Role::create([
             'name' => 'junior lawyer', 'guard_name' => 'web', 'firm_id' => $firm->id,
         ]);
         $junior->syncRoles([$custom]);
@@ -150,7 +152,7 @@ class MatterAssignmentAccessTest extends TestCase
         [$firm, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
         $other = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($other, 'lawyer');
-        $contact = \App\Models\Contact::factory()->forFirm($firm)->create();
+        $contact = Contact::factory()->forFirm($firm)->create();
         $base = [
             'name' => 'Self matter',
             'practice_area' => 'litigation',
@@ -181,7 +183,7 @@ class MatterAssignmentAccessTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
         $lawyer = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($lawyer, 'lawyer');
-        $contact = \App\Models\Contact::factory()->forFirm($firm)->create();
+        $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($admin)
             ->post('/matters', [
@@ -203,6 +205,7 @@ class MatterAssignmentAccessTest extends TestCase
             ->where('subject_id', $matter->id)->firstOrFail();
         $this->assertContains($lawyer->id, array_column($logged->properties['added'] ?? [], 'id'));
     }
+
     public function test_inline_responsible_endpoint_respects_assignment_gate(): void
     {
         [$firm, $lawyer, $matter, $outsider] = $this->openAssignedMatter();

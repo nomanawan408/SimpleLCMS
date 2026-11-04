@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,20 +29,22 @@ class LoginController extends Controller
 
         if ($user->isLocked()) {
             Auth::logout();
+
             return back()->withErrors(['email' => 'Account is locked. Contact your firm administrator to unlock it.']);
         }
 
         if (! $user->is_active) {
             Auth::logout();
+
             return back()->withErrors(['email' => 'Your account has been deactivated. Contact your firm administrator.']);
         }
 
         $request->session()->regenerate();
 
         $user->update([
-            'last_login_at'      => now(),
+            'last_login_at' => now(),
             'failed_login_count' => 0,
-            'locked_until'       => null,
+            'locked_until' => null,
         ]);
 
         activity()

@@ -29,16 +29,16 @@ class ReportController extends Controller
         $firmId = $request->user()->firm_id;
 
         $request->validate([
-            'timeframe'     => 'nullable|in:today,week,month,quarter,ytd,custom,all',
-            'date_from'     => 'nullable|date',
-            'date_to'       => 'nullable|date|after_or_equal:date_from',
-            'date_field'    => 'nullable|in:created_at,due_date,sent_at,paid_at',
-            'matter_id'     => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'user_id'       => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'timeframe' => 'nullable|in:today,week,month,quarter,ytd,custom,all',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+            'date_field' => 'nullable|in:created_at,due_date,sent_at,paid_at',
+            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'user_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
             'practice_area' => 'nullable|string|max:50',
-            'status'        => 'nullable|in:draft,sent,partial,paid,written_off,cancelled',
-            'tab'           => 'nullable|in:financial,time,matters',
-            'export'        => 'nullable|in:csv',
+            'status' => 'nullable|in:draft,sent,partial,paid,written_off,cancelled',
+            'tab' => 'nullable|in:financial,time,matters',
+            'export' => 'nullable|in:csv',
         ]);
 
         [$dateFrom, $dateTo] = Timeframe::resolve($request->input('timeframe'), $request->input('date_from'), $request->input('date_to'));
@@ -64,8 +64,8 @@ class ReportController extends Controller
             ->when($dateFrom && $dateTo && $dateField !== 'paid_at', fn ($q) => $q->whereBetween($dateField, [$dateFrom, $dateTo]));
 
         $financialSummary = [
-            'total_invoiced'   => (clone $invoiceBase())->sum('total'),
-            'total_collected'  => (float) Payment::where('firm_id', $firmId)
+            'total_invoiced' => (clone $invoiceBase())->sum('total'),
+            'total_collected' => (float) Payment::where('firm_id', $firmId)
                 ->when($matterId, fn ($q) => $q->whereHas('invoice', fn ($iq) => $iq->where('matter_id', $matterId)))
                 ->when($userId, fn ($q) => $q->whereHas('invoice.matter', fn ($mq) => $mq->where('responsible_user_id', $userId)))
                 ->when($dateFrom && $dateTo, fn ($q) => $q->whereBetween('paid_at', [$dateFrom, $dateTo]))
@@ -98,28 +98,39 @@ class ReportController extends Controller
         // Time by user - respects timeframe + matter + user filters
         $timeQueryFilters = function ($q) use ($firmId, $matterId, $userId, $dateFrom, $dateTo) {
             $q->where('firm_id', $firmId);
-            if ($matterId) $q->where('matter_id', $matterId);
-            if ($userId) $q->where('user_id', $userId);
-            if ($dateFrom && $dateTo) $q->whereBetween('date', [$dateFrom->toDateString(), $dateTo->toDateString()]);
+            if ($matterId) {
+                $q->where('matter_id', $matterId);
+            }
+            if ($userId) {
+                $q->where('user_id', $userId);
+            }
+            if ($dateFrom && $dateTo) {
+                $q->whereBetween('date', [$dateFrom->toDateString(), $dateTo->toDateString()]);
+            }
         };
 
         $timeByUserQuery = User::where('firm_id', $firmId)->where('is_active', true);
-        if ($userId) $timeByUserQuery->where('id', $userId);
+        if ($userId) {
+            $timeByUserQuery->where('id', $userId);
+        }
 
         $timeByUser = $timeByUserQuery->get(['id', 'full_name'])->map(function ($user) use ($timeQueryFilters) {
-            $agg = TimeEntry::where(function ($q) use ($timeQueryFilters) { $timeQueryFilters($q); })
+            $agg = TimeEntry::where(function ($q) use ($timeQueryFilters) {
+                $timeQueryFilters($q);
+            })
                 ->where('user_id', $user->id)
                 ->selectRaw('SUM(duration_minutes) as total_minutes, SUM(CASE WHEN billable = true THEN duration_minutes ELSE 0 END) as billable_minutes, SUM(COALESCE(amount, 0)) as total_value')
                 ->first();
             // When using closure above, we need to re-apply - simpler: direct
             $entries = TimeEntry::where('firm_id', $user->firm_id ?? null)->where('user_id', $user->id);
+
             // Rebuild with actual filters
             return [
-                'user_id'          => $user->id,
-                'full_name'        => $user->full_name,
-                'total_minutes'    => (int) ($agg->total_minutes ?? 0),
+                'user_id' => $user->id,
+                'full_name' => $user->full_name,
+                'total_minutes' => (int) ($agg->total_minutes ?? 0),
                 'billable_minutes' => (int) ($agg->billable_minutes ?? 0),
-                'total_value'      => (float) ($agg->total_value ?? 0),
+                'total_value' => (float) ($agg->total_value ?? 0),
             ];
         });
 
@@ -127,19 +138,24 @@ class ReportController extends Controller
         $timeByUser = User::where('firm_id', $firmId)->where('is_active', true)
             ->when($userId, fn ($q) => $q->where('id', $userId))
             ->get(['id', 'full_name', 'firm_id'])
-            ->map(function ($u) use ($firmId, $matterId, $userId, $dateFrom, $dateTo) {
+            ->map(function ($u) use ($firmId, $matterId, $dateFrom, $dateTo) {
                 $q = TimeEntry::where('firm_id', $firmId)->where('user_id', $u->id);
-                if ($matterId) $q->where('matter_id', $matterId);
-                if ($dateFrom && $dateTo) $q->whereBetween('date', [$dateFrom->toDateString(), $dateTo->toDateString()]);
+                if ($matterId) {
+                    $q->where('matter_id', $matterId);
+                }
+                if ($dateFrom && $dateTo) {
+                    $q->whereBetween('date', [$dateFrom->toDateString(), $dateTo->toDateString()]);
+                }
                 $agg = $q->selectRaw('SUM(duration_minutes) as total_minutes, SUM(CASE WHEN billable = true THEN duration_minutes ELSE 0 END) as billable_minutes, SUM(COALESCE(amount, 0)) as total_value')->first();
+
                 return [
-                    'user_id'          => $u->id,
-                    'full_name'        => $u->full_name,
-                    'total_minutes'    => (int) ($agg->total_minutes ?? 0),
+                    'user_id' => $u->id,
+                    'full_name' => $u->full_name,
+                    'total_minutes' => (int) ($agg->total_minutes ?? 0),
                     'billable_minutes' => (int) ($agg->billable_minutes ?? 0),
-                    'total_value'      => (float) ($agg->total_value ?? 0),
+                    'total_value' => (float) ($agg->total_value ?? 0),
                 ];
-            })->filter(fn ($r) => $r['total_minutes'] > 0 || !$matterId && !$dateFrom)->values();
+            })->filter(fn ($r) => $r['total_minutes'] > 0 || ! $matterId && ! $dateFrom)->values();
 
         // Matters by practice area - respects timeframe (opened_at) + filters
         $mattersByPracticeArea = Matter::where('firm_id', $firmId)
@@ -171,19 +187,19 @@ class ReportController extends Controller
         }
 
         return Inertia::render('Reports/Index', [
-            'financialSummary'      => $financialSummary,
-            'timeByUser'            => $timeByUser,
+            'financialSummary' => $financialSummary,
+            'timeByUser' => $timeByUser,
             'mattersByPracticeArea' => $mattersByPracticeArea,
-            'filters'               => $filters,
-            'filterOptions'         => $filterOptions,
+            'filters' => $filters,
+            'filterOptions' => $filterOptions,
         ]);
     }
 
     private function exportCsv(string $tab, array $summary, $timeByUser, $mattersByPracticeArea)
     {
         $lines = [];
-        $lines[] = ['SimpleLaw Reports — ' . ucfirst($tab)];
-        $lines[] = ['Generated ' . now()->toDateTimeString()];
+        $lines[] = ['SimpleLaw Reports — '.ucfirst($tab)];
+        $lines[] = ['Generated '.now()->toDateTimeString()];
         $lines[] = [];
 
         if ($tab === 'financial') {
@@ -197,7 +213,7 @@ class ReportController extends Controller
             $lines[] = ['Matter', 'Invoices', 'Total', 'Collected', 'Outstanding'];
             foreach ($summary['invoices_by_matter'] as $row) {
                 $lines[] = [
-                    $row->matter ? ($row->matter->matter_number . ' - ' . $row->matter->name) : $row->matter_id,
+                    $row->matter ? ($row->matter->matter_number.' - '.$row->matter->name) : $row->matter_id,
                     $row->count,
                     number_format($row->total_amount, 2),
                     number_format($row->collected_amount, 2),
@@ -215,7 +231,7 @@ class ReportController extends Controller
                     $row['full_name'],
                     number_format($row['total_minutes'] / 60, 2),
                     number_format($row['billable_minutes'] / 60, 2),
-                    $billablePct . '%',
+                    $billablePct.'%',
                     number_format($row['total_value'], 2),
                 ];
             }
@@ -231,14 +247,15 @@ class ReportController extends Controller
         foreach ($lines as $line) {
             if (empty($line)) {
                 $csv .= "\r\n";
+
                 continue;
             }
-            $csv .= implode(',', array_map(fn ($v) => $this->csvEscape($v), $line)) . "\r\n";
+            $csv .= implode(',', array_map(fn ($v) => $this->csvEscape($v), $line))."\r\n";
         }
 
         return response()->make($csv, 200, [
             'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="reports-' . $tab . '-' . now()->format('Y-m-d') . '.csv"',
+            'Content-Disposition' => 'attachment; filename="reports-'.$tab.'-'.now()->format('Y-m-d').'.csv"',
         ]);
     }
 
@@ -252,6 +269,6 @@ class ReportController extends Controller
         $s = str_replace('"', '""', $s);
         $needsQuote = preg_match('/[,\n\r"]/', $s) || preg_match('/^\s|\s$/', $s);
 
-        return $needsQuote ? '"' . $s . '"' : $s;
+        return $needsQuote ? '"'.$s.'"' : $s;
     }
 }

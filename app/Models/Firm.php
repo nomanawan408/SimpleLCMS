@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
+use App\Support\ProvisionsFirmRoles;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Firm extends Model
 {
     use HasFactory, HasUuids, LogsActivity;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -42,12 +44,12 @@ class Firm extends Model
     protected function casts(): array
     {
         return [
-            'settings'        => 'array',
-            'trial_ends_at'   => 'datetime',
+            'settings' => 'array',
+            'trial_ends_at' => 'datetime',
             'setup_completed_at' => 'datetime',
             'setup_token_expires_at' => 'datetime',
             'default_hourly_rate' => 'decimal:2',
-            'vat_rate'        => 'decimal:2',
+            'vat_rate' => 'decimal:2',
         ];
     }
 
@@ -62,7 +64,7 @@ class Firm extends Model
         // template row must never be assigned, so it is provisioned here at
         // the single choke point all firm creation flows through (signup,
         // superadmin console, seeders, factories). Idempotent by design.
-        static::created(fn (Firm $firm) => \App\Support\ProvisionsFirmRoles::for($firm));
+        static::created(fn (Firm $firm) => ProvisionsFirmRoles::for($firm));
     }
 
     public function users(): HasMany
@@ -83,6 +85,7 @@ class Firm extends Model
     public function nextInvoiceNumber(): string
     {
         $number = str_pad($this->invoice_sequence, 4, '0', STR_PAD_LEFT);
-        return "{$this->invoice_prefix}-" . now()->year . "-{$number}";
+
+        return "{$this->invoice_prefix}-".now()->year."-{$number}";
     }
 }

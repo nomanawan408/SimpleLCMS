@@ -8,14 +8,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Task extends Model
 {
     use BelongsToFirm, HasFactory, HasUuids, LogsActivity, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -27,7 +28,7 @@ class Task extends Model
     protected function casts(): array
     {
         return [
-            'due_date'     => 'datetime',
+            'due_date' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }
@@ -37,13 +38,16 @@ class Task extends Model
         return LogOptions::defaults()->logFillable()->logOnlyDirty();
     }
 
-    public function firm(): BelongsTo { return $this->belongsTo(Firm::class); }
+    public function firm(): BelongsTo
+    {
+        return $this->belongsTo(Firm::class);
+    }
 
     /**
      * Staff see tasks assigned to them, created by them, or sitting on a
      * matter they can see. Admins see the whole firm.
      */
-    public function scopeVisibleTo($query, \App\Models\User $user)
+    public function scopeVisibleTo($query, User $user)
     {
         if ($user->hasRole('super_admin') || $user->hasRole('firm_admin')) {
             return $query;
@@ -55,7 +59,19 @@ class Task extends Model
                 ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
         });
     }
-    public function matter(): BelongsTo { return $this->belongsTo(Matter::class); }
-    public function assignee(): BelongsTo { return $this->belongsTo(User::class, 'assignee_id'); }
-    public function createdBy(): BelongsTo { return $this->belongsTo(User::class, 'created_by_id'); }
+
+    public function matter(): BelongsTo
+    {
+        return $this->belongsTo(Matter::class);
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_id');
+    }
 }

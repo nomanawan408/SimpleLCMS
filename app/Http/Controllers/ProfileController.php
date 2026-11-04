@@ -16,9 +16,9 @@ class ProfileController extends Controller
 
         return Inertia::render('Profile/Show', [
             'profileUser' => [
-                'id'         => $user->id,
-                'full_name'  => $user->full_name,
-                'email'      => $user->email,
+                'id' => $user->id,
+                'full_name' => $user->full_name,
+                'email' => $user->email,
                 'avatar_url' => $user->avatar_url,
             ],
         ]);

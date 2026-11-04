@@ -2,23 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\TimeEntry;
 use App\Models\TimeSession;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class TimeController extends Controller
 {
-    use \App\Http\Controllers\Concerns\SortsIndexTables;
+    use SortsIndexTables;
+
     public function index(Request $request): Response
     {
         abort_unless($request->user()->is_active, 403);
@@ -29,7 +32,7 @@ class TimeController extends Controller
             403
         );
 
-        $user   = $request->user();
+        $user = $request->user();
         $firmId = $user->firm_id;
         $canManageAll = $user->isFirmAdmin();
 
@@ -48,16 +51,16 @@ class TimeController extends Controller
         }
 
         $sortApplied = $this->applyTableSort($query, [
-            'date'        => ['expr' => 'time_entries.date'],
-            'matter'      => ['expr' => '(SELECT name FROM matters WHERE matters.id = time_entries.matter_id)'],
-            'user'        => ['expr' => '(SELECT full_name FROM users WHERE users.id = time_entries.user_id)'],
-            'activity'    => ['expr' => 'time_entries.activity_type'],
+            'date' => ['expr' => 'time_entries.date'],
+            'matter' => ['expr' => '(SELECT name FROM matters WHERE matters.id = time_entries.matter_id)'],
+            'user' => ['expr' => '(SELECT full_name FROM users WHERE users.id = time_entries.user_id)'],
+            'activity' => ['expr' => 'time_entries.activity_type'],
             'description' => ['expr' => 'time_entries.description'],
-            'duration'    => ['expr' => 'time_entries.duration_minutes'],
-            'rate'        => ['expr' => 'time_entries.rate'],
-            'amount'      => ['expr' => 'time_entries.amount'],
-            'billable'    => ['expr' => 'time_entries.billable'],
-            'billed'      => ['expr' => 'time_entries.billed'],
+            'duration' => ['expr' => 'time_entries.duration_minutes'],
+            'rate' => ['expr' => 'time_entries.rate'],
+            'amount' => ['expr' => 'time_entries.amount'],
+            'billable' => ['expr' => 'time_entries.billable'],
+            'billed' => ['expr' => 'time_entries.billed'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;
@@ -65,7 +68,7 @@ class TimeController extends Controller
         }
         $query->orderBy('created_at', 'desc');
 
-        if (!$canManageAll) {
+        if (! $canManageAll) {
             // Staff see their own entries plus entries on assigned matters.
             $query->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
@@ -73,18 +76,32 @@ class TimeController extends Controller
             });
         }
 
-        if ($request->filled('matter_id'))    $query->where('matter_id', $request->matter_id);
-        if ($request->filled('user_id'))      $query->where('user_id', $request->user_id);
-        if ($request->filled('date_from'))    $query->where('date', '>=', $request->date_from);
-        if ($request->filled('date_to'))      $query->where('date', '<=', $request->date_to);
-        if ($request->filled('billable'))     $query->where('billable', $request->billable === '1');
-        if ($request->filled('billed'))       $query->where('billed', $request->billed === '1');
-        if ($request->filled('activity_type')) $query->where('activity_type', $request->activity_type);
+        if ($request->filled('matter_id')) {
+            $query->where('matter_id', $request->matter_id);
+        }
+        if ($request->filled('user_id')) {
+            $query->where('user_id', $request->user_id);
+        }
+        if ($request->filled('date_from')) {
+            $query->where('date', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->where('date', '<=', $request->date_to);
+        }
+        if ($request->filled('billable')) {
+            $query->where('billable', $request->billable === '1');
+        }
+        if ($request->filled('billed')) {
+            $query->where('billed', $request->billed === '1');
+        }
+        if ($request->filled('activity_type')) {
+            $query->where('activity_type', $request->activity_type);
+        }
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('description', 'like', "%{$search}%")
-                  ->orWhereHas('matter', fn ($mq) => $mq->where('name', 'like', "%{$search}%"));
+                    ->orWhereHas('matter', fn ($mq) => $mq->where('name', 'like', "%{$search}%"));
             });
         }
 
@@ -94,52 +111,52 @@ class TimeController extends Controller
         });
 
         $statsBase = TimeEntry::where('firm_id', $firmId);
-        if (!$canManageAll) {
+        if (! $canManageAll) {
             $statsBase->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
                     ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
             });
         }
 
-        $todayMinutes    = (int) (clone $statsBase)->whereDate('date', today())->sum('duration_minutes');
-        $weekMinutes     = (int) (clone $statsBase)->whereBetween('date', [now()->startOfWeek(), now()->endOfWeek()])->sum('duration_minutes');
+        $todayMinutes = (int) (clone $statsBase)->whereDate('date', today())->sum('duration_minutes');
+        $weekMinutes = (int) (clone $statsBase)->whereBetween('date', [now()->startOfWeek(), now()->endOfWeek()])->sum('duration_minutes');
         $unbilledMinutes = (int) (clone $statsBase)->where('billable', true)->where('billed', false)->sum('duration_minutes');
 
         $stats = [
-            'hours_today'          => (float) round($todayMinutes / 60, 2),
-            'hours_week'           => (float) round($weekMinutes / 60, 2),
-            'unbilled_hours'       => (float) round($unbilledMinutes / 60, 2),
-            'unbilled_amount'      => (float) (clone $statsBase)->where('billable', true)->where('billed', false)->sum('amount'),
-            'today_minutes'        => $todayMinutes,
-            'week_minutes'         => $weekMinutes,
-            'unbilled_minutes'     => $unbilledMinutes,
-            'entries_today'        => (int) (clone $statsBase)->whereDate('date', today())->count(),
+            'hours_today' => (float) round($todayMinutes / 60, 2),
+            'hours_week' => (float) round($weekMinutes / 60, 2),
+            'unbilled_hours' => (float) round($unbilledMinutes / 60, 2),
+            'unbilled_amount' => (float) (clone $statsBase)->where('billable', true)->where('billed', false)->sum('amount'),
+            'today_minutes' => $todayMinutes,
+            'week_minutes' => $weekMinutes,
+            'unbilled_minutes' => $unbilledMinutes,
+            'entries_today' => (int) (clone $statsBase)->whereDate('date', today())->count(),
         ];
 
-        $timerKey   = 'active_timer_' . $user->id;
+        $timerKey = 'active_timer_'.$user->id;
         $activeTimer = session($timerKey);
 
         // Backfill: timers started before DB persistence existed live only in
         // the PHP session — persist them now so firm-wide views include them.
-        if ($activeTimer && !TimeSession::where('user_id', $user->id)->exists()) {
+        if ($activeTimer && ! TimeSession::where('user_id', $user->id)->exists()) {
             $backfillMatter = Matter::where('id', $activeTimer['matter_id'] ?? null)
                 ->where('firm_id', $firmId)
                 ->first();
 
             if ($backfillMatter) {
                 TimeSession::create([
-                    'firm_id'              => $firmId,
-                    'user_id'              => $user->id,
-                    'matter_id'            => $backfillMatter->id,
-                    'matter_name'          => $backfillMatter->name,
-                    'matter_number'        => $backfillMatter->matter_number,
-                    'activity_type'        => $activeTimer['activity_type'] ?? 'other',
-                    'description'          => $activeTimer['description'] ?? null,
-                    'rate'                 => (float) ($activeTimer['rate'] ?? $user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0),
-                    'started_at'           => \Carbon\Carbon::parse($activeTimer['started_at']),
-                    'paused_at'            => !empty($activeTimer['paused_at']) ? \Carbon\Carbon::parse($activeTimer['paused_at']) : null,
+                    'firm_id' => $firmId,
+                    'user_id' => $user->id,
+                    'matter_id' => $backfillMatter->id,
+                    'matter_name' => $backfillMatter->name,
+                    'matter_number' => $backfillMatter->matter_number,
+                    'activity_type' => $activeTimer['activity_type'] ?? 'other',
+                    'description' => $activeTimer['description'] ?? null,
+                    'rate' => (float) ($activeTimer['rate'] ?? $user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0),
+                    'started_at' => Carbon::parse($activeTimer['started_at']),
+                    'paused_at' => ! empty($activeTimer['paused_at']) ? Carbon::parse($activeTimer['paused_at']) : null,
                     'total_paused_seconds' => (int) ($activeTimer['total_paused_seconds'] ?? 0),
-                    'status'               => !empty($activeTimer['paused_at']) ? 'paused' : 'active',
+                    'status' => ! empty($activeTimer['paused_at']) ? 'paused' : 'active',
                 ]);
             }
         }
@@ -147,34 +164,34 @@ class TimeController extends Controller
         // Reverse backfill: session lost (cookie cleared, device switch,
         // server restart) but DB row still exists → restore session so the
         // checkout button is correctly active and elapsed keeps counting.
-        if (!$activeTimer) {
+        if (! $activeTimer) {
             $dbSession = TimeSession::where('user_id', $user->id)->first();
             if ($dbSession) {
                 $activeTimer = [
-                    'matter_id'            => $dbSession->matter_id,
-                    'matter_name'          => $dbSession->matter_name,
-                    'matter_number'        => $dbSession->matter_number,
-                    'started_at'           => $dbSession->started_at->toIso8601String(),
-                    'activity_type'        => $dbSession->activity_type,
-                    'description'          => $dbSession->description ?? '',
-                    'paused_at'            => $dbSession->paused_at?->toIso8601String(),
+                    'matter_id' => $dbSession->matter_id,
+                    'matter_name' => $dbSession->matter_name,
+                    'matter_number' => $dbSession->matter_number,
+                    'started_at' => $dbSession->started_at->toIso8601String(),
+                    'activity_type' => $dbSession->activity_type,
+                    'description' => $dbSession->description ?? '',
+                    'paused_at' => $dbSession->paused_at?->toIso8601String(),
                     'total_paused_seconds' => (int) $dbSession->total_paused_seconds,
-                    'rate'                 => (float) $dbSession->rate,
+                    'rate' => (float) $dbSession->rate,
                 ];
                 session([$timerKey => $activeTimer]);
             }
         }
 
         return Inertia::render('Time/Index', [
-            'entries'     => $entries,
-            'stats'       => $stats,
-            'users'       => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name', 'rate_per_hour']),
-            'matters'     => Matter::where('firm_id', $firmId)->visibleTo($user)->whereNotIn('status', ['closed', 'archived'])->orderBy('name')->get(['id', 'name', 'matter_number', 'custom_fields', 'fee_arrangement'])->each(fn ($m) => $m->setAppends([])),
-            'filters'     => [...$request->only('matter_id', 'user_id', 'billable', 'billed', 'date_from', 'date_to', 'activity_type', 'search'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
+            'entries' => $entries,
+            'stats' => $stats,
+            'users' => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name', 'rate_per_hour']),
+            'matters' => Matter::where('firm_id', $firmId)->visibleTo($user)->whereNotIn('status', ['closed', 'archived'])->orderBy('name')->get(['id', 'name', 'matter_number', 'custom_fields', 'fee_arrangement'])->each(fn ($m) => $m->setAppends([])),
+            'filters' => [...$request->only('matter_id', 'user_id', 'billable', 'billed', 'date_from', 'date_to', 'activity_type', 'search'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
             'activeTimer' => $activeTimer,
             'defaultRate' => (float) ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0),
             'firmVatRate' => (float) ($user->firm->vat_rate ?? 0),
-            'isAdmin'     => $canManageAll,
+            'isAdmin' => $canManageAll,
         ]);
     }
 
@@ -191,13 +208,13 @@ class TimeController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'matter_id'        => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $user->firm_id))],
-            'date'             => ['required', 'date'],
+            'matter_id' => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $user->firm_id))],
+            'date' => ['required', 'date'],
             'duration_minutes' => ['required', 'integer', 'min:1'],
-            'rate'             => ['nullable', 'numeric', 'min:0'],
-            'billable'         => ['boolean'],
-            'activity_type'    => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
-            'description'      => ['nullable', 'string', 'max:1000'],
+            'rate' => ['nullable', 'numeric', 'min:0'],
+            'billable' => ['boolean'],
+            'activity_type' => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
+            'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
         // Staff may only bill time to matters they can see — and never to
@@ -206,23 +223,23 @@ class TimeController extends Controller
         $matter->ensureMutableBy($user);
 
         $matterRate = is_array($matter->custom_fields) ? ($matter->custom_fields['hourly_rate'] ?? null) : null;
-        $rate       = $validated['rate'] ?? ($matterRate !== null && $matterRate !== '' ? (float) $matterRate : ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0));
+        $rate = $validated['rate'] ?? ($matterRate !== null && $matterRate !== '' ? (float) $matterRate : ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0));
         $amount = round(((float) $rate) * ($validated['duration_minutes'] / 60), 2);
 
         $entry = TimeEntry::create([
-            'firm_id'          => $user->firm_id,
-            'matter_id'        => $matter->id,
-            'user_id'          => $user->id,
-            'invoice_id'       => null,
-            'date'             => $validated['date'],
+            'firm_id' => $user->firm_id,
+            'matter_id' => $matter->id,
+            'user_id' => $user->id,
+            'invoice_id' => null,
+            'date' => $validated['date'],
             'duration_minutes' => (int) $validated['duration_minutes'],
-            'rate'             => (float) $rate,
-            'amount'           => $amount,
-            'billable'         => (bool) ($validated['billable'] ?? true),
-            'billed'           => false,
-            'activity_type'    => $validated['activity_type'] ?? 'other',
-            'description'      => $validated['description'] ?? null,
-            'is_locked'        => false,
+            'rate' => (float) $rate,
+            'amount' => $amount,
+            'billable' => (bool) ($validated['billable'] ?? true),
+            'billed' => false,
+            'activity_type' => $validated['activity_type'] ?? 'other',
+            'description' => $validated['description'] ?? null,
+            'is_locked' => false,
         ]);
 
         activity()->causedBy($user)->performedOn($entry)->log('time_logged');
@@ -244,7 +261,9 @@ class TimeController extends Controller
             403
         );
 
-        if ($entry->firm_id !== $request->user()->firm_id) abort(404);
+        if ($entry->firm_id !== $request->user()->firm_id) {
+            abort(404);
+        }
         abort_unless($request->user()->isFirmAdmin() || $entry->user_id === $request->user()->id, 403);
 
         // Closed matters are frozen archive even for the entry owner: an
@@ -256,22 +275,23 @@ class TimeController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Entry is locked or already billed.'], 422);
             }
+
             return back()->with('error', 'This entry is locked or already billed.');
         }
 
         $validated = $request->validate([
-            'date'             => ['sometimes', 'required', 'date'],
+            'date' => ['sometimes', 'required', 'date'],
             'duration_minutes' => ['sometimes', 'required', 'integer', 'min:1'],
-            'rate'             => ['nullable', 'numeric', 'min:0'],
-            'billable'         => ['boolean'],
-            'activity_type'    => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
-            'description'      => ['nullable', 'string', 'max:1000'],
+            'rate' => ['nullable', 'numeric', 'min:0'],
+            'billable' => ['boolean'],
+            'activity_type' => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
+            'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $rate = array_key_exists('rate', $validated) ? ($validated['rate'] ?? $entry->rate) : $entry->rate;
-        $dur  = $validated['duration_minutes'] ?? $entry->duration_minutes;
+        $dur = $validated['duration_minutes'] ?? $entry->duration_minutes;
         $validated['amount'] = round(((float) $rate) * ($dur / 60), 2);
-        $validated['rate']   = (float) $rate;
+        $validated['rate'] = (float) $rate;
 
         $entry->update($validated);
         activity()->causedBy($request->user())->performedOn($entry)->log('updated');
@@ -293,7 +313,9 @@ class TimeController extends Controller
             403
         );
 
-        if ($entry->firm_id !== $request->user()->firm_id) abort(404);
+        if ($entry->firm_id !== $request->user()->firm_id) {
+            abort(404);
+        }
         abort_unless($request->user()->isFirmAdmin() || $entry->user_id === $request->user()->id, 403);
 
         // Same freeze as update: owners cannot delete entries off closed files.
@@ -303,6 +325,7 @@ class TimeController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Entry is locked or billed.'], 422);
             }
+
             return back()->with('error', 'This entry cannot be deleted.');
         }
 
@@ -326,18 +349,19 @@ class TimeController extends Controller
             403
         );
         $user = $request->user();
-        $key  = 'active_timer_' . $user->id;
+        $key = 'active_timer_'.$user->id;
 
         // Authoritative check: either PHP session OR durable DB row means "already checked in"
         if (session($key) || TimeSession::where('user_id', $user->id)->exists()) {
             // If DB exists but session was lost, restore session so client can checkout
-            if (!session($key)) {
+            if (! session($key)) {
                 $this->restoreSessionFromDb($user);
             }
             // Name the matter holding the timer: the client shows "already
             // tracking on X" with a link instead of a dead button. Without
             // this the check-in form fails silently on other matter pages.
             $active = TimeSession::where('user_id', $user->id)->first();
+
             return response()->json([
                 'error' => 'Already checked in. Check out first.',
                 'active_timer' => $active ? [
@@ -349,10 +373,10 @@ class TimeController extends Controller
         }
 
         $validated = $request->validate([
-            'matter_id'     => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
+            'matter_id' => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
             'activity_type' => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
-            'description'   => ['nullable', 'string', 'max:500'],
-            'rate'          => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'rate' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ]);
 
         // Staff may only start timers on matters they can see — and never
@@ -364,18 +388,18 @@ class TimeController extends Controller
         $matter->ensureMutableBy($user);
 
         $session = [
-            'matter_id'     => $matter->id,
-            'matter_name'   => $matter->name,
+            'matter_id' => $matter->id,
+            'matter_name' => $matter->name,
             'matter_number' => $matter->matter_number,
-            'started_at'    => now()->toIso8601String(),
+            'started_at' => now()->toIso8601String(),
             'activity_type' => $validated['activity_type'] ?? 'other',
-            'description'   => $validated['description'] ?? '',
-            'paused_at'     => null,
+            'description' => $validated['description'] ?? '',
+            'paused_at' => null,
             'total_paused_seconds' => 0,
         ];
 
-        $matterRate      = is_array($matter->custom_fields) ? ($matter->custom_fields['hourly_rate'] ?? null) : null;
-        $defaultRate     = ($matterRate !== null && $matterRate !== '') ? (float) $matterRate : (float) ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0);
+        $matterRate = is_array($matter->custom_fields) ? ($matter->custom_fields['hourly_rate'] ?? null) : null;
+        $defaultRate = ($matterRate !== null && $matterRate !== '') ? (float) $matterRate : (float) ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0);
         // A rate typed into the tracker wins; the client used to send one
         // that validation silently dropped, so custom rates never applied.
         $session['rate'] = isset($validated['rate']) ? (float) $validated['rate'] : $defaultRate;
@@ -386,21 +410,21 @@ class TimeController extends Controller
         TimeSession::updateOrCreate(
             ['user_id' => $user->id],
             [
-                'firm_id'              => $user->firm_id,
-                'matter_id'            => $matter->id,
-                'matter_name'          => $matter->name,
-                'matter_number'        => $matter->matter_number,
-                'activity_type'        => $session['activity_type'],
-                'description'          => $session['description'],
-                'rate'                 => $session['rate'],
-                'started_at'           => now(),
-                'paused_at'            => null,
+                'firm_id' => $user->firm_id,
+                'matter_id' => $matter->id,
+                'matter_name' => $matter->name,
+                'matter_number' => $matter->matter_number,
+                'activity_type' => $session['activity_type'],
+                'description' => $session['description'],
+                'rate' => $session['rate'],
+                'started_at' => now(),
+                'paused_at' => null,
                 'total_paused_seconds' => 0,
-                'status'               => 'active',
+                'status' => 'active',
             ]
         );
 
-        activity()->causedBy($user)->log('checked_in_to_matter:' . $matter->name);
+        activity()->causedBy($user)->log('checked_in_to_matter:'.$matter->name);
 
         return response()->json(['session' => $session]);
     }
@@ -415,36 +439,37 @@ class TimeController extends Controller
             403
         );
         $user = $request->user();
-        $key  = 'active_timer_' . $user->id;
+        $key = 'active_timer_'.$user->id;
         $sess = session($key);
 
         // Session affinity fix: if PHP session is gone but DB row remains
         // (cookie cleared, device switch, server restart, forgotten overnight),
         // hydrate the session from the DB so checkout still works.
-        if (!$sess) {
+        if (! $sess) {
             $sess = $this->restoreSessionFromDb($user);
         }
 
-        if (!$sess) {
+        if (! $sess) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'No active session.'], 404);
             }
+
             return back()->with('error', 'No active check-in session.');
         }
 
         $validated = $request->validate([
-            'description'   => ['nullable', 'string', 'max:1000'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'activity_type' => ['nullable', 'in:advising,drafting,research,court_attendance,travel,telephone,correspondence,meeting,other'],
-            'billable'      => ['boolean'],
-            'rate'          => ['nullable', 'numeric', 'min:0'],
+            'billable' => ['boolean'],
+            'rate' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $startedAt       = \Carbon\Carbon::parse($sess['started_at']);
+        $startedAt = Carbon::parse($sess['started_at']);
         $durationMinutes = (int) max(1, $startedAt->diffInMinutes(now()) - (($sess['total_paused_seconds'] ?? 0) / 60));
 
         // If currently paused, also subtract the current pause duration
-        if (!empty($sess['paused_at'])) {
-            $currentPause = \Carbon\Carbon::parse($sess['paused_at'])->diffInSeconds(now());
+        if (! empty($sess['paused_at'])) {
+            $currentPause = Carbon::parse($sess['paused_at'])->diffInSeconds(now());
             $durationMinutes = (int) max(1, $startedAt->diffInMinutes(now()) - (($sess['total_paused_seconds'] + $currentPause) / 60));
         }
 
@@ -454,28 +479,28 @@ class TimeController extends Controller
         $matter->ensureMutableBy($user);
 
         $matterRateField = is_array($matter->custom_fields) ? ($matter->custom_fields['hourly_rate'] ?? null) : null;
-        $matterRate      = ($matterRateField !== null && $matterRateField !== '') ? (float) $matterRateField : null;
-        $fallbackRate    = $matterRate ?? (float) ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0);
+        $matterRate = ($matterRateField !== null && $matterRateField !== '') ? (float) $matterRateField : null;
+        $fallbackRate = $matterRate ?? (float) ($user->rate_per_hour ?? $user->firm->default_hourly_rate ?? 0);
         // Explicit checkout rate wins, then the rate captured at check-in,
         // then the defaults — so a rate typed at Start never silently
         // reverts when the checkout form leaves it empty.
-        $rate   = array_key_exists('rate', $validated) && $validated['rate'] !== null ? (float) $validated['rate'] : (float) ($sess['rate'] ?? $fallbackRate);
+        $rate = array_key_exists('rate', $validated) && $validated['rate'] !== null ? (float) $validated['rate'] : (float) ($sess['rate'] ?? $fallbackRate);
         $amount = round(((float) $rate) * ($durationMinutes / 60), 2);
 
         $entry = TimeEntry::create([
-            'firm_id'          => $user->firm_id,
-            'matter_id'        => $matter->id,
-            'user_id'          => $user->id,
-            'invoice_id'       => null,
-            'date'             => today()->toDateString(),
+            'firm_id' => $user->firm_id,
+            'matter_id' => $matter->id,
+            'user_id' => $user->id,
+            'invoice_id' => null,
+            'date' => today()->toDateString(),
             'duration_minutes' => $durationMinutes,
-            'rate'             => (float) $rate,
-            'amount'           => $amount,
-            'billable'         => (bool) ($validated['billable'] ?? true),
-            'billed'           => false,
-            'activity_type'    => $validated['activity_type'] ?? $sess['activity_type'] ?? 'other',
-            'description'      => $validated['description'] ?? $sess['description'] ?? null,
-            'is_locked'        => false,
+            'rate' => (float) $rate,
+            'amount' => $amount,
+            'billable' => (bool) ($validated['billable'] ?? true),
+            'billed' => false,
+            'activity_type' => $validated['activity_type'] ?? $sess['activity_type'] ?? 'other',
+            'description' => $validated['description'] ?? $sess['description'] ?? null,
+            'is_locked' => false,
         ]);
 
         session()->forget($key);
@@ -503,12 +528,12 @@ class TimeController extends Controller
                 || $request->user()->hasPermissionTo('manage_time_entries'),
             403
         );
-        $key  = 'active_timer_' . $request->user()->id;
+        $key = 'active_timer_'.$request->user()->id;
         $sess = session($key) ?? $this->restoreSessionFromDb($request->user());
         $dbExists = TimeSession::where('user_id', $request->user()->id)->exists();
 
         if ($sess || $dbExists) {
-            activity()->causedBy($request->user())->log('session_discarded:' . ($sess['matter_name'] ?? $sess['matter_number'] ?? 'unknown'));
+            activity()->causedBy($request->user())->log('session_discarded:'.($sess['matter_name'] ?? $sess['matter_number'] ?? 'unknown'));
             session()->forget($key);
             TimeSession::where('user_id', $request->user()->id)->delete();
         }
@@ -525,18 +550,18 @@ class TimeController extends Controller
                 || $request->user()->hasPermissionTo('manage_time_entries'),
             403
         );
-        $key  = 'active_timer_' . $request->user()->id;
+        $key = 'active_timer_'.$request->user()->id;
         $sess = session($key);
 
-        if (!$sess) {
+        if (! $sess) {
             $sess = $this->restoreSessionFromDb($request->user());
         }
 
-        if (!$sess) {
+        if (! $sess) {
             return response()->json(['error' => 'No active session.'], 404);
         }
 
-        if (!empty($sess['paused_at'])) {
+        if (! empty($sess['paused_at'])) {
             return response()->json(['error' => 'Session is already paused.'], 409);
         }
 
@@ -544,7 +569,7 @@ class TimeController extends Controller
         session([$key => $sess]);
 
         TimeSession::where('user_id', $request->user()->id)->update([
-            'status'    => 'paused',
+            'status' => 'paused',
             'paused_at' => now(),
         ]);
 
@@ -560,14 +585,14 @@ class TimeController extends Controller
                 || $request->user()->hasPermissionTo('manage_time_entries'),
             403
         );
-        $key  = 'active_timer_' . $request->user()->id;
+        $key = 'active_timer_'.$request->user()->id;
         $sess = session($key);
 
-        if (!$sess) {
+        if (! $sess) {
             $sess = $this->restoreSessionFromDb($request->user());
         }
 
-        if (!$sess) {
+        if (! $sess) {
             return response()->json(['error' => 'No active session.'], 404);
         }
 
@@ -575,16 +600,16 @@ class TimeController extends Controller
             return response()->json(['error' => 'Session is not paused.'], 409);
         }
 
-        $pausedAt = \Carbon\Carbon::parse($sess['paused_at']);
+        $pausedAt = Carbon::parse($sess['paused_at']);
         $pausedSeconds = (int) $pausedAt->diffInSeconds(now());
         $sess['total_paused_seconds'] = ($sess['total_paused_seconds'] ?? 0) + $pausedSeconds;
         $sess['paused_at'] = null;
         session([$key => $sess]);
 
         TimeSession::where('user_id', $request->user()->id)->update([
-            'status'               => 'active',
-            'total_paused_seconds' => \DB::raw('total_paused_seconds + ' . $pausedSeconds),
-            'paused_at'            => null,
+            'status' => 'active',
+            'total_paused_seconds' => \DB::raw('total_paused_seconds + '.$pausedSeconds),
+            'paused_at' => null,
         ]);
 
         return response()->json(['session' => $sess]);
@@ -610,30 +635,30 @@ class TimeController extends Controller
         $matter->ensureMutableBy($request->user());
 
         $timer = [
-            'matter_id'     => $matter->id,
-            'matter_name'   => $matter->name,
+            'matter_id' => $matter->id,
+            'matter_name' => $matter->name,
             'matter_number' => $matter->matter_number,
-            'started_at'    => now()->toIso8601String(),
+            'started_at' => now()->toIso8601String(),
             'activity_type' => 'other',
-            'description'   => '',
+            'description' => '',
         ];
 
-        session(['active_timer_' . $request->user()->id => $timer]);
+        session(['active_timer_'.$request->user()->id => $timer]);
 
         TimeSession::updateOrCreate(
             ['user_id' => $request->user()->id],
             [
-                'firm_id'              => $request->user()->firm_id,
-                'matter_id'            => $matter->id,
-                'matter_name'          => $matter->name,
-                'matter_number'        => $matter->matter_number,
-                'activity_type'        => 'other',
-                'description'          => null,
-                'rate'                 => (float) ($request->user()->rate_per_hour ?? $matter->firm->default_hourly_rate ?? 0),
-                'started_at'           => now(),
-                'paused_at'            => null,
+                'firm_id' => $request->user()->firm_id,
+                'matter_id' => $matter->id,
+                'matter_name' => $matter->name,
+                'matter_number' => $matter->matter_number,
+                'activity_type' => 'other',
+                'description' => null,
+                'rate' => (float) ($request->user()->rate_per_hour ?? $matter->firm->default_hourly_rate ?? 0),
+                'started_at' => now(),
+                'paused_at' => null,
                 'total_paused_seconds' => 0,
-                'status'               => 'active',
+                'status' => 'active',
             ]
         );
 
@@ -649,27 +674,27 @@ class TimeController extends Controller
                 || $request->user()->hasPermissionTo('manage_time_entries'),
             403
         );
-        $key   = 'active_timer_' . $request->user()->id;
+        $key = 'active_timer_'.$request->user()->id;
         $timer = session($key);
 
-        if (!$timer) {
+        if (! $timer) {
             $timer = $this->restoreSessionFromDb($request->user());
         }
 
-        if (!$timer) {
+        if (! $timer) {
             return response()->json(['error' => 'No active timer.'], 404);
         }
 
-        $startedAt       = \Carbon\Carbon::parse($timer['started_at']);
+        $startedAt = Carbon::parse($timer['started_at']);
         $durationMinutes = (int) max(1, $startedAt->diffInMinutes(now()));
 
         session()->forget($key);
         TimeSession::where('user_id', $request->user()->id)->delete();
 
         return response()->json([
-            'matter_id'        => $timer['matter_id'],
-            'matter_name'      => $timer['matter_name'],
-            'started_at'       => $timer['started_at'],
+            'matter_id' => $timer['matter_id'],
+            'matter_name' => $timer['matter_name'],
+            'started_at' => $timer['started_at'],
             'duration_minutes' => $durationMinutes,
         ]);
     }
@@ -688,36 +713,36 @@ class TimeController extends Controller
             ->orderBy('started_at')
             ->get()
             ->map(fn (TimeSession $s) => [
-                'id'                   => $s->id,
-                'status'               => $s->status,
-                'started_at'           => $s->started_at->toIso8601String(),
-                'paused_at'            => $s->paused_at?->toIso8601String(),
+                'id' => $s->id,
+                'status' => $s->status,
+                'started_at' => $s->started_at->toIso8601String(),
+                'paused_at' => $s->paused_at?->toIso8601String(),
                 'total_paused_seconds' => $s->total_paused_seconds,
-                'elapsed_minutes'      => $s->elapsed_minutes,
-                'activity_type'        => $s->activity_type,
-                'description'          => $s->description,
-                'rate'                 => (float) $s->rate,
-                'live_amount'          => round(((float) $s->rate) * ($s->elapsed_minutes / 60), 2),
-                'user'                 => $s->user ? ['id' => $s->user->id, 'full_name' => $s->user->full_name] : null,
-                'matter'               => $s->matter ? [
-                    'id'            => $s->matter->id,
-                    'name'          => $s->matter->name,
+                'elapsed_minutes' => $s->elapsed_minutes,
+                'activity_type' => $s->activity_type,
+                'description' => $s->description,
+                'rate' => (float) $s->rate,
+                'live_amount' => round(((float) $s->rate) * ($s->elapsed_minutes / 60), 2),
+                'user' => $s->user ? ['id' => $s->user->id, 'full_name' => $s->user->full_name] : null,
+                'matter' => $s->matter ? [
+                    'id' => $s->matter->id,
+                    'name' => $s->matter->name,
                     'matter_number' => $s->matter->matter_number,
-                    'status'        => $s->matter->status,
+                    'status' => $s->matter->status,
                 ] : null,
             ]);
 
         $stats = [
-            'active_count'   => $sessions->where('status', 'active')->count(),
-            'paused_count'   => $sessions->where('status', 'paused')->count(),
-            'live_minutes'   => $sessions->sum('elapsed_minutes'),
-            'live_amount'    => round($sessions->sum('live_amount'), 2),
-            'tracked_employees' => \App\Models\User::where('firm_id', $firmId)->where('is_active', true)->count(),
+            'active_count' => $sessions->where('status', 'active')->count(),
+            'paused_count' => $sessions->where('status', 'paused')->count(),
+            'live_minutes' => $sessions->sum('elapsed_minutes'),
+            'live_amount' => round($sessions->sum('live_amount'), 2),
+            'tracked_employees' => User::where('firm_id', $firmId)->where('is_active', true)->count(),
         ];
 
         return Inertia::render('Time/Sessions', [
             'sessions' => $sessions->values()->toArray(),
-            'stats'    => $stats,
+            'stats' => $stats,
         ]);
     }
 
@@ -725,16 +750,16 @@ class TimeController extends Controller
     {
         abort_unless($request->user()->canManageFinances(), 403);
 
-        $user   = $request->user();
+        $user = $request->user();
         $firmId = $user->firm_id;
 
         $validated = $request->validate([
-            'entry_ids'     => ['required', 'array', 'min:1'],
-            'entry_ids.*'   => ['uuid'],
-            'expense_ids'   => ['nullable', 'array'],
+            'entry_ids' => ['required', 'array', 'min:1'],
+            'entry_ids.*' => ['uuid'],
+            'expense_ids' => ['nullable', 'array'],
             'expense_ids.*' => ['uuid'],
-            'due_date'      => ['required', 'date'],
-            'notes'         => ['nullable', 'string'],
+            'due_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string'],
         ]);
 
         $entries = TimeEntry::whereIn('id', $validated['entry_ids'])
@@ -755,7 +780,7 @@ class TimeController extends Controller
         $matter = Matter::where('id', $matterIds->first())->where('firm_id', $firmId)->firstOrFail();
 
         $expenses = collect();
-        if (!empty($validated['expense_ids'])) {
+        if (! empty($validated['expense_ids'])) {
             $expenses = Expense::whereIn('id', $validated['expense_ids'])
                 ->where('firm_id', $firmId)
                 ->where('matter_id', $matter->id)
@@ -771,55 +796,57 @@ class TimeController extends Controller
             $firm->refresh();
             $invoiceNumber = $firm->nextInvoiceNumber();
 
-            $vatRate   = (float) ($firm->vat_rate ?? 0);
+            $vatRate = (float) ($firm->vat_rate ?? 0);
             $lineItems = [];
 
             foreach ($entries as $entry) {
-                $amount    = (float) $entry->amount;
-                $vatAmt    = round($amount * $vatRate / 100, 2);
-                $label     = $entry->description ?: 'Legal services';
-                $duration  = $entry->duration_formatted;
+                $amount = (float) $entry->amount;
+                $vatAmt = round($amount * $vatRate / 100, 2);
+                $label = $entry->description ?: 'Legal services';
+                $duration = $entry->duration_formatted;
                 $lineItems[] = [
                     'description' => "{$label} — {$entry->user->full_name} ({$duration})",
-                    'quantity'    => round($entry->duration_minutes / 60, 2),
-                    'unit_rate'   => (float) $entry->rate,
-                    'amount'      => $amount,
-                    'vat_amount'  => $vatAmt,
-                    'type'        => 'time',
+                    'quantity' => round($entry->duration_minutes / 60, 2),
+                    'unit_rate' => (float) $entry->rate,
+                    'amount' => $amount,
+                    'vat_amount' => $vatAmt,
+                    'type' => 'time',
                 ];
             }
 
             foreach ($expenses as $expense) {
-                $amount    = (float) $expense->amount;
-                $vatAmt    = (float) ($expense->vat_amount ?? 0);
-                $label     = $expense->description;
-                if ($expense->vendor) $label .= ' (' . $expense->vendor . ')';
+                $amount = (float) $expense->amount;
+                $vatAmt = (float) ($expense->vat_amount ?? 0);
+                $label = $expense->description;
+                if ($expense->vendor) {
+                    $label .= ' ('.$expense->vendor.')';
+                }
                 $lineItems[] = [
                     'description' => $label,
-                    'quantity'    => 1,
-                    'unit_rate'   => $amount,
-                    'amount'      => $amount,
-                    'vat_amount'  => $vatAmt,
-                    'type'        => 'expense',
+                    'quantity' => 1,
+                    'unit_rate' => $amount,
+                    'amount' => $amount,
+                    'vat_amount' => $vatAmt,
+                    'type' => 'expense',
                 ];
             }
 
-            $subtotal  = collect($lineItems)->sum('amount');
-            $vatTotal  = collect($lineItems)->sum('vat_amount');
-            $total     = $subtotal + $vatTotal;
+            $subtotal = collect($lineItems)->sum('amount');
+            $vatTotal = collect($lineItems)->sum('vat_amount');
+            $total = $subtotal + $vatTotal;
 
             $invoice = Invoice::create([
-                'firm_id'         => $firmId,
-                'matter_id'       => $matter->id,
-                'invoice_number'  => $invoiceNumber,
-                'status'          => 'draft',
-                'subtotal'        => $subtotal,
-                'vat_amount'      => $vatTotal,
-                'vat_rate'        => $vatRate,
-                'total'           => $total,
+                'firm_id' => $firmId,
+                'matter_id' => $matter->id,
+                'invoice_number' => $invoiceNumber,
+                'status' => 'draft',
+                'subtotal' => $subtotal,
+                'vat_amount' => $vatTotal,
+                'vat_rate' => $vatRate,
+                'total' => $total,
                 'discount_amount' => 0,
-                'due_date'        => $validated['due_date'],
-                'notes'           => $validated['notes'] ?? null,
+                'due_date' => $validated['due_date'],
+                'notes' => $validated['notes'] ?? null,
             ]);
 
             foreach ($lineItems as $item) {
@@ -846,24 +873,27 @@ class TimeController extends Controller
      *
      * @return array|null Restored session array or null if no DB row
      */
-    private function restoreSessionFromDb(\App\Models\User $user): ?array
+    private function restoreSessionFromDb(User $user): ?array
     {
         $db = TimeSession::where('user_id', $user->id)->first();
-        if (!$db) return null;
+        if (! $db) {
+            return null;
+        }
 
-        $key = 'active_timer_' . $user->id;
+        $key = 'active_timer_'.$user->id;
         $sess = [
-            'matter_id'            => $db->matter_id,
-            'matter_name'          => $db->matter_name,
-            'matter_number'        => $db->matter_number,
-            'started_at'           => $db->started_at->toIso8601String(),
-            'activity_type'        => $db->activity_type,
-            'description'          => $db->description ?? '',
-            'paused_at'            => $db->paused_at?->toIso8601String(),
+            'matter_id' => $db->matter_id,
+            'matter_name' => $db->matter_name,
+            'matter_number' => $db->matter_number,
+            'started_at' => $db->started_at->toIso8601String(),
+            'activity_type' => $db->activity_type,
+            'description' => $db->description ?? '',
+            'paused_at' => $db->paused_at?->toIso8601String(),
             'total_paused_seconds' => (int) $db->total_paused_seconds,
-            'rate'                 => (float) $db->rate,
+            'rate' => (float) $db->rate,
         ];
         session([$key => $sess]);
+
         return $sess;
     }
 }

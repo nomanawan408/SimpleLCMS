@@ -15,19 +15,22 @@ class RestoreCommand extends Command
         {--skip-verify : Bypass the provenance check (disaster recovery only)}
         {--no-database : Leave the database untouched}
         {--no-files : Leave the document store untouched}';
+
     protected $description = 'Restore the application from a backup file';
 
     public function handle(): int
     {
         $backupFile = $this->argument('file');
 
-        if (!file_exists($backupFile)) {
+        if (! file_exists($backupFile)) {
             $this->error("Backup file not found: {$backupFile}");
+
             return Command::FAILURE;
         }
 
-        if (!str_ends_with($backupFile, '.tar.gz')) {
-            $this->error("Invalid backup file. Must be a .tar.gz archive.");
+        if (! str_ends_with($backupFile, '.tar.gz')) {
+            $this->error('Invalid backup file. Must be a .tar.gz archive.');
+
             return Command::FAILURE;
         }
 
@@ -36,13 +39,15 @@ class RestoreCommand extends Command
         // have not been altered since -- may be used.
         if (! $this->option('skip-verify') && ! BackupArchive::verify($backupFile)) {
             $this->error('Backup signature missing or invalid. Refusing to restore an unverified archive.');
+
             return Command::FAILURE;
         }
 
-        if (!$this->option('force')) {
+        if (! $this->option('force')) {
             $this->warn('This will completely overwrite the current database and storage files!');
-            if (!$this->confirm('Are you sure you want to continue?')) {
+            if (! $this->confirm('Are you sure you want to continue?')) {
                 $this->info('Restore cancelled.');
+
                 return Command::SUCCESS;
             }
         }
@@ -53,7 +58,7 @@ class RestoreCommand extends Command
         try {
             // Create temp directory
             $tempDir = BackupArchive::directory().'/temp_restore_'.bin2hex(random_bytes(8));
-            if (!is_dir($tempDir)) {
+            if (! is_dir($tempDir)) {
                 mkdir($tempDir, 0700, true);
             }
 
@@ -66,7 +71,7 @@ class RestoreCommand extends Command
             if (empty($extractedItems)) {
                 throw new \Exception('No backup contents found in archive');
             }
-            
+
             $backupContents = reset($extractedItems); // First directory
 
             $manifest = $this->readManifest($backupContents);
@@ -111,17 +116,29 @@ class RestoreCommand extends Command
             $this->cleanupTempDir($tempDir);
 
             $this->info('Restore completed successfully!');
+
             return Command::SUCCESS;
         } catch (\Exception $e) {
-            $this->error("Restore failed: " . $e->getMessage());
+            $this->error('Restore failed: '.$e->getMessage());
+
             return Command::FAILURE;
         }
     }
 
     private function extractArchive(string $archivePath, string $targetDir): void
     {
-        // Refuse absolute paths, parent-directory traversal and symlinks in
-        // archive members, so extraction cannot write outside $targetDir.
+        // Refuse absolute paths, parent-directory traversal, links and special
+        // files in archive members, so extraction cannot write outside
+        // $targetDir or leave a symlink pointing there.
+        $verbose = new Process(['tar', '-tvzf', $archivePath]);
+        $verbose->mustRun();
+
+        foreach (preg_split('/\R/', trim($verbose->getOutput())) ?: [] as $line) {
+            if ($line !== '' && ! in_array($line[0], ['-', 'd'], true)) {
+                throw new \RuntimeException('Archive contains an entry that is not a file or folder.');
+            }
+        }
+
         $listing = new Process(['tar', '-tzf', $archivePath]);
         $listing->mustRun();
 
@@ -144,14 +161,23 @@ class RestoreCommand extends Command
         ]);
 
         $process->mustRun();
+
+        // Belt and braces: even if a tar implementation lists something
+        // unexpectedly, nothing extracted may be a link.
+        $links = new Process(['find', $targetDir, '-type', 'l']);
+        $links->mustRun();
+
+        if (trim($links->getOutput()) !== '') {
+            throw new \RuntimeException('Archive extraction produced links, which are not allowed.');
+        }
     }
 
     private function restoreDatabase(string $sqlFile): void
     {
-        $config = config('database.connections.' . config('database.default'));
+        $config = config('database.connections.'.config('database.default'));
         $driver = $config['driver'] ?? null;
 
-        $process = match($driver) {
+        $process = match ($driver) {
             'mysql' => $this->createMysqlRestoreProcess($config, $sqlFile),
             'pgsql' => $this->createPostgresRestoreProcess($config, $sqlFile),
             'sqlite' => $this->createSqliteRestoreProcess($config, $sqlFile),
@@ -176,7 +202,7 @@ class RestoreCommand extends Command
             "--port={$port}",
             "--user={$username}",
             '--batch',
-            '-e', "DROP DATABASE IF EXISTS `{$database}`; CREATE DATABASE `{$database}`;"
+            '-e', "DROP DATABASE IF EXISTS `{$database}`; CREATE DATABASE `{$database}`;",
         ], null, ['MYSQL_PWD' => $password]);
         $dropProcess->mustRun();
 
@@ -191,7 +217,7 @@ class RestoreCommand extends Command
             '--batch',
             '--skip-comments',
             '--disable-local-infile',
-            $database
+            $database,
         ];
 
         return new Process($command, null, ['MYSQL_PWD' => $password], fopen($sqlFile, 'r'), 300);
@@ -215,7 +241,7 @@ class RestoreCommand extends Command
             "--port={$port}",
             "--username={$username}",
             '--if-exists',
-            $database
+            $database,
         ], null, $env);
         $dropProcess->mustRun();
 
@@ -224,7 +250,7 @@ class RestoreCommand extends Command
             "--host={$host}",
             "--port={$port}",
             "--username={$username}",
-            $database
+            $database,
         ], null, $env);
         $createProcess->mustRun();
 
@@ -236,7 +262,7 @@ class RestoreCommand extends Command
             "--username={$username}",
             '--no-password',
             '--echo-all',
-            $database
+            $database,
         ];
 
         return new Process($command, null, $env, fopen($sqlFile, 'r'), 300);
@@ -245,7 +271,7 @@ class RestoreCommand extends Command
     private function createSqliteRestoreProcess(array $config, string $sqlFile): Process
     {
         $database = $config['database'] ?? '';
-        
+
         // Remove existing database
         if (file_exists($database)) {
             unlink($database);
@@ -253,13 +279,14 @@ class RestoreCommand extends Command
 
         // Restore using sqlite3 CLI
         $command = ['sqlite3', $database];
+
         return new Process($command, null, null, fopen($sqlFile, 'r'), 300);
     }
 
     private function restoreStorage(string $storageBackupDir): void
     {
         $targetPath = storage_path('app/private/documents');
-        
+
         // Clear existing storage
         if (is_dir($targetPath)) {
             // Passing "path/*" to Process is a literal argument, not a glob,

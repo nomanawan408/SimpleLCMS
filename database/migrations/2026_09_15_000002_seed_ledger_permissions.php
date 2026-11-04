@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Idempotent ledger permission grants. Unlike RolePermissionSeeder (fresh
@@ -13,21 +14,21 @@ return new class extends Migration
 {
     private const GRANTS = [
         'super_admin' => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'reverse_ledger_entries', 'run_reconciliation'],
-        'firm_admin'  => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'reverse_ledger_entries', 'run_reconciliation'],
-        'manager'     => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'run_reconciliation'],
-        'accounts'    => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'reverse_ledger_entries', 'run_reconciliation'],
-        'solicitor'   => ['view_ledger', 'post_ledger'],
-        'lawyer'      => ['view_ledger', 'post_ledger'],
-        'barrister'   => ['view_ledger', 'post_ledger'],
-        'paralegal'   => ['view_ledger'],
-        'secretary'   => ['view_ledger'],
-        'clerk'       => ['view_ledger'],
-        'consultant'  => ['view_ledger'],
+        'firm_admin' => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'reverse_ledger_entries', 'run_reconciliation'],
+        'manager' => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'run_reconciliation'],
+        'accounts' => ['view_ledger', 'post_ledger', 'transfer_client_funds', 'reverse_ledger_entries', 'run_reconciliation'],
+        'solicitor' => ['view_ledger', 'post_ledger'],
+        'lawyer' => ['view_ledger', 'post_ledger'],
+        'barrister' => ['view_ledger', 'post_ledger'],
+        'paralegal' => ['view_ledger'],
+        'secretary' => ['view_ledger'],
+        'clerk' => ['view_ledger'],
+        'consultant' => ['view_ledger'],
     ];
 
     public function up(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         foreach (array_unique(array_merge(...array_values(self::GRANTS))) as $name) {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
@@ -40,7 +41,7 @@ return new class extends Migration
             }
         }
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     public function down(): void

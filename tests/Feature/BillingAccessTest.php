@@ -37,15 +37,15 @@ class BillingAccessTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $this->actingAsUser($user)->post('/billing', [
-            'matter_id'      => $matter->id,
+            'matter_id' => $matter->id,
             'invoice_number' => 'INV-TEST-1',
-            'due_date'       => now()->addDays(30)->toDateString(),
-            'line_items'     => [[
+            'due_date' => now()->addDays(30)->toDateString(),
+            'line_items' => [[
                 'description' => 'Legal services',
-                'quantity'    => 1,
-                'unit_rate'   => 100.00,
-                'amount'      => 100.00,
-                'vat_amount'  => 0,
+                'quantity' => 1,
+                'unit_rate' => 100.00,
+                'amount' => 100.00,
+                'vat_amount' => 0,
             ]],
             'vat_rate' => 0,
         ])->assertForbidden();

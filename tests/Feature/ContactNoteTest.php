@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Contact;
+use App\Models\Document;
+use App\Models\Matter;
 use App\Models\Note;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -114,7 +117,7 @@ class ContactNoteTest extends TestCase
             'body' => 'Author note', 'type' => 'note', 'logged_at' => now(),
         ]);
 
-        $colleague = \App\Models\User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $colleague = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($colleague, 'lawyer');
 
         $this->actingAsUser($colleague->fresh())
@@ -129,10 +132,10 @@ class ContactNoteTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $contact = Contact::factory()->create(['firm_id' => $firm->id]);
-        $matter = \App\Models\Matter::factory()->create(['firm_id' => $firm->id]);
+        $matter = Matter::factory()->create(['firm_id' => $firm->id]);
         $matter->contacts()->attach($contact->id, ['role' => 'client']);
 
-        \App\Models\Document::create([
+        Document::create([
             'firm_id' => $firm->id, 'matter_id' => $matter->id, 'uploaded_by_id' => $admin->id,
             'name' => 'engagement-letter.pdf', 'original_name' => 'engagement-letter.pdf',
             's3_key' => 'documents/x.pdf', 'folder' => 'General',
@@ -140,8 +143,8 @@ class ContactNoteTest extends TestCase
         ]);
 
         // A document on an unrelated matter must not appear.
-        $otherMatter = \App\Models\Matter::factory()->create(['firm_id' => $firm->id]);
-        \App\Models\Document::create([
+        $otherMatter = Matter::factory()->create(['firm_id' => $firm->id]);
+        Document::create([
             'firm_id' => $firm->id, 'matter_id' => $otherMatter->id, 'uploaded_by_id' => $admin->id,
             'name' => 'unrelated.pdf', 'original_name' => 'unrelated.pdf',
             's3_key' => 'documents/y.pdf', 'folder' => 'General',
@@ -160,19 +163,19 @@ class ContactNoteTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $contact = Contact::factory()->create(['firm_id' => $firm->id]);
-        $matter = \App\Models\Matter::factory()->create(['firm_id' => $firm->id]);
+        $matter = Matter::factory()->create(['firm_id' => $firm->id]);
         $matter->contacts()->attach($contact->id, ['role' => 'client']);
-        $otherMatter = \App\Models\Matter::factory()->create(['firm_id' => $firm->id]);
+        $otherMatter = Matter::factory()->create(['firm_id' => $firm->id]);
         $otherMatter->contacts()->attach($contact->id, ['role' => 'client']);
 
-        \App\Models\Document::create([
+        Document::create([
             'firm_id' => $firm->id, 'matter_id' => $matter->id, 'uploaded_by_id' => $admin->id,
             'name' => 'private.pdf', 'original_name' => 'private.pdf',
             's3_key' => 'documents/z.pdf', 'folder' => 'General',
             'mime_type' => 'application/pdf', 'size_bytes' => 10, 'version' => 1,
         ]);
 
-        $staff = \App\Models\User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $staff = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($staff, 'lawyer');
         // Assigned to the other matter only: contact visible, private.pdf hidden.
         $otherMatter->assignees()->syncWithoutDetaching([$staff->id]);

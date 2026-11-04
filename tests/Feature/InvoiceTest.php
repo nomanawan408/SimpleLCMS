@@ -48,25 +48,25 @@ class InvoiceTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
 
         $this->actingAsUser($admin)->post('/billing', [
-            'matter_id'      => $matter->id,
+            'matter_id' => $matter->id,
             'invoice_number' => 'INV-TEST-001',
-            'due_date'       => now()->addDays(30)->toDateString(),
-            'vat_rate'       => 20,
-            'notes'          => 'Test invoice',
-            'line_items'     => [
+            'due_date' => now()->addDays(30)->toDateString(),
+            'vat_rate' => 20,
+            'notes' => 'Test invoice',
+            'line_items' => [
                 [
                     'description' => 'Legal services',
-                    'quantity'    => 1,
-                    'unit_rate'   => 500.00,
-                    'amount'      => 500.00,
-                    'vat_amount'  => 100.00,
+                    'quantity' => 1,
+                    'unit_rate' => 500.00,
+                    'amount' => 500.00,
+                    'vat_amount' => 100.00,
                 ],
             ],
         ])->assertRedirect();
 
         // Invoice number is auto-generated server-side (InvoiceController::store ignores client-supplied value and calls getNextInvoiceNumber)
         $this->assertDatabaseHas('invoices', [
-            'firm_id'  => $firm->id,
+            'firm_id' => $firm->id,
             'subtotal' => 500.00,
         ]);
         $invoice = Invoice::where('firm_id', $firm->id)->first();
@@ -81,26 +81,26 @@ class InvoiceTest extends TestCase
 
         $entry = TimeEntry::factory()->forMatter($matter)->forUser($admin)->create([
             'duration_minutes' => 60,
-            'rate'             => 200.00,
-            'amount'           => 200.00,
-            'billable'         => true,
-            'billed'           => false,
+            'rate' => 200.00,
+            'amount' => 200.00,
+            'billable' => true,
+            'billed' => false,
         ]);
 
         $this->actingAsUser($admin)->post('/time/invoice', [
             'entry_ids' => [$entry->id],
-            'due_date'  => now()->addDays(30)->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('time_entries', [
-            'id'     => $entry->id,
+            'id' => $entry->id,
             'billed' => true,
         ]);
 
         $this->assertDatabaseHas('invoices', [
-            'firm_id'   => $firm->id,
+            'firm_id' => $firm->id,
             'matter_id' => $matter->id,
-            'status'    => 'draft',
+            'status' => 'draft',
         ]);
     }
 
@@ -108,19 +108,19 @@ class InvoiceTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        $entry  = TimeEntry::factory()->billed()->forMatter($matter)->forUser($admin)->create();
+        $entry = TimeEntry::factory()->billed()->forMatter($matter)->forUser($admin)->create();
 
         $this->actingAsUser($admin)->post('/time/invoice', [
             'entry_ids' => [$entry->id],
-            'due_date'  => now()->addDays(30)->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
         ])->assertRedirect()
-          ->assertSessionHas('error');
+            ->assertSessionHas('error');
     }
 
     public function test_can_mark_invoice_as_sent(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
-        $matter  = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
         $invoice = Invoice::factory()->forMatter($matter)->create(['status' => 'draft']);
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}", ['status' => 'sent'])
@@ -132,14 +132,14 @@ class InvoiceTest extends TestCase
     public function test_can_cancel_invoice(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
-        $matter  = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
         $invoice = Invoice::factory()->sent()->forMatter($matter)->create();
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}", ['status' => 'cancelled'])
             ->assertRedirect();
 
         $this->assertDatabaseHas('invoices', [
-            'id'     => $invoice->id,
+            'id' => $invoice->id,
             'status' => 'cancelled',
         ]);
     }
@@ -147,26 +147,26 @@ class InvoiceTest extends TestCase
     public function test_can_record_payment_on_sent_invoice(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
-        $matter  = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
         $invoice = Invoice::factory()->sent()->forMatter($matter)->create([
-            'subtotal'    => 500.00,
-            'vat_amount'  => 100.00,
-            'total'       => 600.00,
+            'subtotal' => 500.00,
+            'vat_amount' => 100.00,
+            'total' => 600.00,
         ]);
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}/payments", [
-            'amount'  => 600.00,
-            'method'  => 'bank_transfer',
+            'amount' => 600.00,
+            'method' => 'bank_transfer',
             'paid_at' => now()->toDateString(),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('payments', [
             'invoice_id' => $invoice->id,
-            'amount'     => 600.00,
+            'amount' => 600.00,
         ]);
 
         $this->assertDatabaseHas('invoices', [
-            'id'     => $invoice->id,
+            'id' => $invoice->id,
             'status' => 'paid',
         ]);
     }
@@ -174,25 +174,25 @@ class InvoiceTest extends TestCase
     public function test_cannot_overpay_invoice(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
-        $matter  = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
         $invoice = Invoice::factory()->sent()->forMatter($matter)->create([
-            'subtotal'   => 100.00,
+            'subtotal' => 100.00,
             'vat_amount' => 20.00,
-            'total'      => 120.00,
+            'total' => 120.00,
         ]);
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}/payments", [
-            'amount'  => 500.00,
-            'method'  => 'bank_transfer',
+            'amount' => 500.00,
+            'method' => 'bank_transfer',
             'paid_at' => now()->toDateString(),
         ])->assertSessionHasErrors('amount');
     }
 
     public function test_invoice_firm_isolation(): void
     {
-        [$firm,  $admin]  = $this->createFirmAndAdmin();
+        [$firm,  $admin] = $this->createFirmAndAdmin();
         [$firm2, $admin2] = $this->createFirmAndAdmin();
-        $matter2  = Matter::factory()->forFirm($firm2, $admin2)->create();
+        $matter2 = Matter::factory()->forFirm($firm2, $admin2)->create();
         $invoice2 = Invoice::factory()->forMatter($matter2)->create();
 
         $this->actingAsUser($admin)->get('/billing')
@@ -262,7 +262,7 @@ class InvoiceTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        $entry  = TimeEntry::factory()->forMatter($matter)->forUser($admin)->create([
+        $entry = TimeEntry::factory()->forMatter($matter)->forUser($admin)->create([
             'billed' => true,
         ]);
         $invoice = Invoice::factory()->forMatter($matter)->create();
@@ -272,8 +272,8 @@ class InvoiceTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseHas('time_entries', [
-            'id'         => $entry->id,
-            'billed'     => false,
+            'id' => $entry->id,
+            'billed' => false,
             'invoice_id' => null,
         ]);
     }

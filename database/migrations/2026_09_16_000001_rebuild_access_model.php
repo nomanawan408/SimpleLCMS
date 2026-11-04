@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Access-model rebuild: roles collapse to super_admin / firm_admin / lawyer,
@@ -96,7 +97,7 @@ return new class extends Migration
         $actual = (int) DB::table('matter_user')->distinct()->count('matter_id');
 
         if ($actual !== $expected) {
-            throw new \RuntimeException(
+            throw new RuntimeException(
                 "Assignment backfill verification failed: {$expected} matters have a responsible user but {$actual} were linked. Aborting before any role/permission is touched."
             );
         }
@@ -111,7 +112,7 @@ return new class extends Migration
      */
     private function rebuildRolesAndPermissions(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         foreach (self::PERMISSION_VOCABULARY as $name) {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
@@ -133,7 +134,7 @@ return new class extends Migration
             }
         }
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     public function down(): void

@@ -5,7 +5,9 @@ use App\Models\User;
 use App\Support\ProvisionsFirmRoles;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Every firm owns an editable lawyer role (see ProvisionsFirmRoles).
@@ -24,7 +26,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $shared = Role::where('name', 'lawyer')->where('guard_name', 'web')->whereNull('firm_id')->first();
 
@@ -78,7 +80,7 @@ return new class extends Migration
 
         $this->verify($shared, $movedUserIds);
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     private function verify(?Role $shared, array $movedUserIds): void
@@ -92,7 +94,7 @@ return new class extends Migration
                 ->where('roles.guard_name', 'web'))
             ->count();
         if ($firmsWithoutRow > 0) {
-            throw new \RuntimeException("Firm lawyer backfill failed: {$firmsWithoutRow} firms still lack their own lawyer row.");
+            throw new RuntimeException("Firm lawyer backfill failed: {$firmsWithoutRow} firms still lack their own lawyer row.");
         }
 
         if ($shared) {
@@ -105,7 +107,7 @@ return new class extends Migration
                 ->whereNull('users.firm_id')
                 ->count();
             if ($orphaned > 0) {
-                \Illuminate\Support\Facades\Log::warning("Firm lawyer backfill: {$orphaned} firm-less grant(s) left on the shared lawyer row for manual review.");
+                Log::warning("Firm lawyer backfill: {$orphaned} firm-less grant(s) left on the shared lawyer row for manual review.");
             }
             $leftover = DB::table('model_has_roles as mhr')
                 ->where('mhr.role_id', $shared->id)
@@ -114,7 +116,7 @@ return new class extends Migration
                 ->whereNotNull('users.firm_id')
                 ->count();
             if ($leftover > 0) {
-                throw new \RuntimeException("Firm lawyer backfill failed: {$leftover} grants still reference the shared lawyer row.");
+                throw new RuntimeException("Firm lawyer backfill failed: {$leftover} grants still reference the shared lawyer row.");
             }
 
             foreach (array_chunk($movedUserIds, 500) as $chunk) {
@@ -128,7 +130,7 @@ return new class extends Migration
                         ->whereColumn('mhr.model_id', 'users.id'))
                     ->count();
                 if ($unmoved > 0) {
-                    throw new \RuntimeException('Firm lawyer backfill failed: moved users are missing their firm lawyer grant.');
+                    throw new RuntimeException('Firm lawyer backfill failed: moved users are missing their firm lawyer grant.');
                 }
             }
         }

@@ -45,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
             if ($user->is_active && $user->hasRole('super_admin')) {
                 return true;
             }
+
             return null;
         });
 
@@ -52,8 +53,7 @@ class AppServiceProvider extends ServiceProvider
         // verbs (a delegated user-manager). Entry is not authority: every
         // route inside re-checks (firm settings and roles stay firm_admin
         // only; user endpoints check their own create/edit/delete verbs).
-        Gate::define('admin-panel', fn (User $user): bool =>
-            $user->is_active && ($user->hasRole('firm_admin')
+        Gate::define('admin-panel', fn (User $user): bool => $user->is_active && ($user->hasRole('firm_admin')
                 || $user->hasPermissionTo('manage_users')
                 || $user->hasPermissionTo('view_users'))
         );
@@ -62,8 +62,7 @@ class AppServiceProvider extends ServiceProvider
         // carry client data. Without an explicit gate it falls back to
         // `app()->environment('local')`, which is open to anyone in a local or
         // misconfigured deployment.
-        Gate::define('viewHorizon', fn (User $user): bool =>
-            $user->is_active && $user->hasRole('super_admin')
+        Gate::define('viewHorizon', fn (User $user): bool => $user->is_active && $user->hasRole('super_admin')
         );
 
         Horizon::auth(fn ($request) => Gate::forUser($request->user())->allows('viewHorizon'));

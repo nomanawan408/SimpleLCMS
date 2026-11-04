@@ -11,6 +11,7 @@ class InvoiceLineItem extends Model
     use HasUuids;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -20,12 +21,15 @@ class InvoiceLineItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity'   => 'decimal:2',
-            'unit_rate'  => 'decimal:2',
-            'amount'     => 'decimal:2',
+            'quantity' => 'decimal:2',
+            'unit_rate' => 'decimal:2',
+            'amount' => 'decimal:2',
             'vat_amount' => 'decimal:2',
         ];
     }
 
-    public function invoice(): BelongsTo { return $this->belongsTo(Invoice::class); }
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
 }

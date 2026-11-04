@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Contact;
+use App\Models\Firm;
+use App\Models\Invoice;
 use App\Models\Matter;
+use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
@@ -25,7 +29,7 @@ class PermissionUnificationTest extends TestCase
         }
         $role = Role::create(['name' => $roleName, 'guard_name' => 'web', 'firm_id' => $firmId]);
         $role->syncPermissions($permissions);
-        $user = User::factory()->forFirm(\App\Models\Firm::find($firmId))->create(['role' => $roleName]);
+        $user = User::factory()->forFirm(Firm::find($firmId))->create(['role' => $roleName]);
         $user->assignRole($role);
 
         return $user->fresh();
@@ -58,7 +62,7 @@ class PermissionUnificationTest extends TestCase
     public function test_lawyer_default_can_create_matter_and_work_assigned_timer(): void
     {
         [$firm, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
-        $contact = \App\Models\Contact::factory()->forFirm($firm)->create();
+        $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($lawyer)->post('/matters', [
             'name' => 'Lawyer matter',
@@ -87,7 +91,7 @@ class PermissionUnificationTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'open']);
-        $contact = \App\Models\Contact::factory()->forFirm($firm)->create();
+        $contact = Contact::factory()->forFirm($firm)->create();
         $matter->contacts()->attach($contact->id, ['role' => 'client']);
 
         $user = $this->customRoleUser($firm->id, ['view_contacts', 'create_contacts']);
@@ -116,7 +120,7 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($user)->get('/activities')->assertForbidden();
 
         // Search surfaces contacts only — never matters, documents or tasks.
-        $response = $this->actingAsUser($user)->getJson('/search?q=' . substr($contact->name, 0, 4));
+        $response = $this->actingAsUser($user)->getJson('/search?q='.substr($contact->name, 0, 4));
         $response->assertOk();
         $keys = array_keys($response->json('results'));
         $this->assertContains('contacts', $keys);
@@ -135,9 +139,9 @@ class PermissionUnificationTest extends TestCase
         $this->grantFinances($lawyer);
         $this->assignToMatter($lawyer, $matterA);
 
-        $invoiceB = \App\Models\Invoice::factory()->forFirm($firm)->forMatter($matterB)
+        $invoiceB = Invoice::factory()->forFirm($firm)->forMatter($matterB)
             ->create(['status' => 'sent', 'total' => 500]);
-        \App\Models\Payment::create([
+        Payment::create([
             'firm_id' => $firm->id, 'invoice_id' => $invoiceB->id,
             'amount' => 500, 'method' => 'cash', 'paid_at' => now()->toDateString(),
         ]);
@@ -186,13 +190,13 @@ class PermissionUnificationTest extends TestCase
         }
 
         $unenforced = [];
-        foreach (\Spatie\Permission\Models\Permission::pluck('name')->all() as $name) {
+        foreach (Permission::pluck('name')->all() as $name) {
             if (! str_contains($haystack, "'{$name}'") && ! str_contains($haystack, "\"{$name}\"")) {
                 $unenforced[] = $name;
             }
         }
 
-        $this->assertSame([], $unenforced, 'Decorative permissions found: ' . implode(', ', $unenforced));
+        $this->assertSame([], $unenforced, 'Decorative permissions found: '.implode(', ', $unenforced));
     }
 
     /**

@@ -4,10 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\BackupArchive;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
-use Symfony\Component\Process\Exception\ProcessFailedException;
 
 class BackupCommand extends Command
 {
@@ -15,6 +12,7 @@ class BackupCommand extends Command
         {--cleanup : Remove old backups (keep last 5)}
         {--no-database : Skip the database dump}
         {--no-files : Skip the document store}';
+
     protected $description = 'Create a backup of the application database and storage files';
 
     public function handle(): int
@@ -22,10 +20,10 @@ class BackupCommand extends Command
         $start = now();
         $this->info("Starting backup at {$start->format('Y-m-d H:i:s')}");
 
-        $backupName = 'backup-' . $start->format('Y-m-d-H-i-s') . '-' . substr(md5(uniqid()), 0, 8);
+        $backupName = 'backup-'.$start->format('Y-m-d-H-i-s').'-'.substr(md5(uniqid()), 0, 8);
         $backupDir = BackupArchive::directory()."/{$backupName}";
 
-        if (!is_dir($backupDir)) {
+        if (! is_dir($backupDir)) {
             mkdir($backupDir, 0700, true);
         }
 
@@ -40,6 +38,10 @@ class BackupCommand extends Command
         }
 
         try {
+            // Manifest first: inspection and restore can stop reading as soon
+            // as they have it, instead of decompressing the whole archive.
+            $this->writeManifest($backupDir, $includeDatabase, $includeFiles);
+
             if ($includeDatabase) {
                 $this->info('Backing up database...');
                 $this->backupDatabase("{$backupDir}/database.sql");
@@ -54,37 +56,39 @@ class BackupCommand extends Command
                 $this->line('Skipping documents.');
             }
 
-            // Restore reads this to know what the archive actually holds, so it
-            // can offer only the parts that are really in there.
-            $this->writeManifest($backupDir, $includeDatabase, $includeFiles);
-
             // Create archive
             $this->info('Creating archive...');
             $archivePath = $this->createArchive($backupDir, $backupName);
+
+            // Cache the contents next to the archive so the backups screen
+            // never has to decompress a multi-gigabyte file to read its
+            // manifest.
+            BackupArchive::writeMeta($archivePath, $includeDatabase, $includeFiles, $start->toIso8601String());
 
             // Cleanup temp directory
             $this->cleanupTempDir($backupDir);
 
             $this->info("Backup completed successfully: {$archivePath}");
-            
+
             if ($this->option('cleanup')) {
                 $this->cleanupOldBackups();
             }
 
             return Command::SUCCESS;
         } catch (\Exception $e) {
-            $this->error("Backup failed: " . $e->getMessage());
+            $this->error('Backup failed: '.$e->getMessage());
             $this->cleanupTempDir($backupDir);
+
             return Command::FAILURE;
         }
     }
 
     private function backupDatabase(string $outputPath): void
     {
-        $config = config('database.connections.' . config('database.default'));
+        $config = config('database.connections.'.config('database.default'));
         $driver = $config['driver'] ?? null;
 
-        $process = match($driver) {
+        $process = match ($driver) {
             'mysql' => $this->createMysqlDumpProcess($config),
             'pgsql' => $this->createPostgresDumpProcess($config),
             'sqlite' => $this->createSqliteDumpProcess($config),
@@ -113,7 +117,7 @@ class BackupCommand extends Command
             '--routines',
             '--triggers',
             '--events',
-            $database
+            $database,
         ];
 
         // MYSQL_PWD rather than --password=: process arguments are readable by
@@ -142,7 +146,7 @@ class BackupCommand extends Command
             '--clean',
             '--if-exists',
             '--create',
-            $database
+            $database,
         ];
 
         return new Process($command, null, $env, null, 300);
@@ -151,11 +155,12 @@ class BackupCommand extends Command
     private function createSqliteDumpProcess(array $config): Process
     {
         $database = $config['database'] ?? '';
-        if (!file_exists($database)) {
+        if (! file_exists($database)) {
             throw new \Exception("SQLite database not found: {$database}");
         }
 
         $command = ['sqlite3', $database, '.dump'];
+
         return new Process($command, null, null, null, 300);
     }
 
@@ -176,11 +181,11 @@ class BackupCommand extends Command
     private function createArchive(string $backupDir, string $backupName): string
     {
         $archivePath = BackupArchive::directory()."/{$backupName}.tar.gz";
-        
+
         $process = new Process([
-            'tar', '-czf', $archivePath, '-C', dirname($backupDir), $backupName
+            'tar', '-czf', $archivePath, '-C', dirname($backupDir), $backupName,
         ]);
-        
+
         $process->mustRun();
 
         @chmod($archivePath, 0600);
@@ -205,20 +210,25 @@ class BackupCommand extends Command
         $this->info('Cleaning up old backups...');
         $backupsDir = BackupArchive::directory();
 
-        if (!is_dir($backupsDir)) return;
+        if (! is_dir($backupsDir)) {
+            return;
+        }
 
         $files = glob("{$backupsDir}/backup-*.tar.gz");
-        if (count($files) <= 5) return;
+        if (count($files) <= 5) {
+            return;
+        }
 
         // Sort by modification time, newest first
-        usort($files, fn($a, $b) => filemtime($b) <=> filemtime($a));
+        usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
 
         // Remove oldest backups, keep last 5
         $toDelete = array_slice($files, 5);
         foreach ($toDelete as $file) {
             unlink($file);
             @unlink(BackupArchive::signaturePathFor($file));
-            $this->line("Deleted old backup: " . basename($file));
+            @unlink(BackupArchive::metaPathFor($file));
+            $this->line('Deleted old backup: '.basename($file));
         }
     }
 

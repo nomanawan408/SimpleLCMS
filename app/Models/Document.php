@@ -8,14 +8,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Document extends Model
 {
     use BelongsToFirm, HasFactory, HasUuids, LogsActivity, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -28,11 +29,11 @@ class Document extends Model
     protected function casts(): array
     {
         return [
-            's3_key'           => 'encrypted',
-            'signer_data'      => 'array',
+            's3_key' => 'encrypted',
+            'signer_data' => 'array',
             'is_client_visible' => 'boolean',
-            'is_signed'        => 'boolean',
-            'signed_at'        => 'datetime',
+            'is_signed' => 'boolean',
+            'signed_at' => 'datetime',
         ];
     }
 
@@ -41,8 +42,23 @@ class Document extends Model
         return LogOptions::defaults()->logFillable()->logOnlyDirty();
     }
 
-    public function firm(): BelongsTo { return $this->belongsTo(Firm::class); }
-    public function matter(): BelongsTo { return $this->belongsTo(Matter::class); }
-    public function uploadedBy(): BelongsTo { return $this->belongsTo(User::class, 'uploaded_by_id'); }
-    public function parent(): BelongsTo { return $this->belongsTo(Document::class, 'parent_id'); }
+    public function firm(): BelongsTo
+    {
+        return $this->belongsTo(Firm::class);
+    }
+
+    public function matter(): BelongsTo
+    {
+        return $this->belongsTo(Matter::class);
+    }
+
+    public function uploadedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Document::class, 'parent_id');
+    }
 }

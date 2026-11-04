@@ -24,7 +24,7 @@ class TablePreferenceController extends Controller
             ->first();
 
         return response()->json([
-            'table_key'   => $validated['table_key'],
+            'table_key' => $validated['table_key'],
             'preferences' => $record?->preferences,
         ]);
     }
@@ -32,13 +32,13 @@ class TablePreferenceController extends Controller
     public function update(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'table_key'                => ['required', 'string', 'min:1', 'max:64', 'regex:/^[a-z0-9][a-z0-9._-]*$/i'],
-            'preferences'              => ['nullable', 'array'],
-            'preferences.order'        => ['nullable', 'array', 'max:30'],
-            'preferences.order.*'      => ['string', 'max:64'],
-            'preferences.widths'       => ['nullable', 'array', 'max:30'],
-            'preferences.widths.*'     => ['integer', 'min:60', 'max:800'],
-            'preferences.visibility'   => ['nullable', 'array', 'max:30'],
+            'table_key' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[a-z0-9][a-z0-9._-]*$/i'],
+            'preferences' => ['nullable', 'array'],
+            'preferences.order' => ['nullable', 'array', 'max:30'],
+            'preferences.order.*' => ['string', 'max:64'],
+            'preferences.widths' => ['nullable', 'array', 'max:30'],
+            'preferences.widths.*' => ['integer', 'min:60', 'max:800'],
+            'preferences.visibility' => ['nullable', 'array', 'max:30'],
             'preferences.visibility.*' => ['boolean'],
         ]);
 

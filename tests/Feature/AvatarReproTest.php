@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +18,7 @@ class AvatarReproTest extends TestCase
         [$firm, $user] = $this->createFirmAndAdmin();
         $this->actingAsUser($user);
 
-        $tmp = tempnam(sys_get_temp_dir(), 'av') . '.png';
+        $tmp = tempnam(sys_get_temp_dir(), 'av').'.png';
         imagepng(imagecreatetruecolor(100, 100), $tmp);
         $file = new UploadedFile($tmp, 'avatar.png', 'image/png', null, true);
 
@@ -27,9 +26,9 @@ class AvatarReproTest extends TestCase
         $resp->assertStatus(302);
 
         $user->refresh();
-        echo "\nDB avatar_url = " . var_export($user->avatar_url, true) . "\n";
-        echo "file exists on public disk = " . var_export(Storage::disk('public')->exists(str_replace('/storage/', '', $user->avatar_url)), true) . "\n";
-        echo "absolute path = " . Storage::disk('public')->path(str_replace('/storage/', '', $user->avatar_url)) . "\n";
-        echo "auth()->user()->avatar_url = " . var_export(auth()->user()->avatar_url, true) . "\n";
+        echo "\nDB avatar_url = ".var_export($user->avatar_url, true)."\n";
+        echo 'file exists on public disk = '.var_export(Storage::disk('public')->exists(str_replace('/storage/', '', $user->avatar_url)), true)."\n";
+        echo 'absolute path = '.Storage::disk('public')->path(str_replace('/storage/', '', $user->avatar_url))."\n";
+        echo 'auth()->user()->avatar_url = '.var_export(auth()->user()->avatar_url, true)."\n";
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use PragmaRX\Google2FA\Google2FA;
@@ -78,7 +79,7 @@ class TwoFactorRecoveryTest extends TestCase
         [$firm, $user] = $this->enabledUser();
 
         for ($i = 0; $i < 5; $i++) {
-            $this->actingAs($user)->post('/two-factor', ['code' => 'WRONG-CODE-' . $i . 'X']);
+            $this->actingAs($user)->post('/two-factor', ['code' => 'WRONG-CODE-'.$i.'X']);
         }
 
         $this->assertNotNull($user->fresh()->locked_until);
@@ -181,7 +182,7 @@ class TwoFactorRecoveryTest extends TestCase
         $staff->forceFill(['totp_enabled' => true, 'totp_secret' => 'ABCDEFGHIJKLMNOP'])->save();
 
         // Delegated user-manager: every other user power, but not this one.
-        $manager = \App\Models\User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $manager = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($manager, 'lawyer');
         $manager->givePermissionTo('manage_users');
 

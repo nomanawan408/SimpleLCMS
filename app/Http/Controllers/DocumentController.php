@@ -43,7 +43,7 @@ class DocumentController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('original_name', 'like', "%{$search}%");
+                    ->orWhere('original_name', 'like', "%{$search}%");
             });
         }
 
@@ -51,8 +51,8 @@ class DocumentController extends Controller
 
         return Inertia::render('Documents/Index', [
             'documents' => $documents,
-            'matters'   => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
-            'filters'   => $request->only('matter_id', 'search'),
+            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
+            'filters' => $request->only('matter_id', 'search'),
         ]);
     }
 
@@ -64,13 +64,13 @@ class DocumentController extends Controller
             // An extension allowlist keeps active content (html, svg, xhtml)
             // out of the library entirely; DocumentMediaType then decides how
             // whatever did get stored is allowed to leave again.
-            'file'             => [
+            'file' => [
                 'required', 'file', 'max:102400',
                 'extensions:'.implode(',', DocumentMediaType::ALLOWED_EXTENSIONS),
             ],
-            'matter_id'        => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
+            'matter_id' => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
             'is_client_visible' => ['boolean'],
-            'folder'           => ['nullable', 'string', 'max:255'],
+            'folder' => ['nullable', 'string', 'max:255'],
         ]);
 
         $matter = Matter::findOrFail($request->matter_id);
@@ -93,9 +93,9 @@ class DocumentController extends Controller
             $matter->ensureMutableBy($request->user());
         }
 
-        $firmId   = $request->user()->firm_id;
+        $firmId = $request->user()->firm_id;
         $matterId = $request->matter_id;
-        $file     = $request->file('file');
+        $file = $request->file('file');
 
         // Third layer: the extension passed the allowlist, but the bytes are
         // what the browser would actually act on. Refuse markup and scripts
@@ -124,17 +124,17 @@ class DocumentController extends Controller
         // recognises legacy number-based folders so nothing ever hides.
         $defaultFolder = $matter->name ?: $matter->matter_number;
         $document = Document::create([
-            'firm_id'          => $firmId,
-            'matter_id'        => $request->input('matter_id'),
-            'uploaded_by_id'   => $request->user()->id,
-            'name'             => $originalName,
-            'original_name'    => $originalName,
-            's3_key'           => $path,
-            'folder'           => $request->input('folder', $defaultFolder) ?: $defaultFolder,
-            'mime_type'        => $sniffed,
-            'size_bytes'       => $file->getSize(),
+            'firm_id' => $firmId,
+            'matter_id' => $request->input('matter_id'),
+            'uploaded_by_id' => $request->user()->id,
+            'name' => $originalName,
+            'original_name' => $originalName,
+            's3_key' => $path,
+            'folder' => $request->input('folder', $defaultFolder) ?: $defaultFolder,
+            'mime_type' => $sniffed,
+            'size_bytes' => $file->getSize(),
             'is_client_visible' => $request->boolean('is_client_visible'),
-            'version'          => 1,
+            'version' => 1,
         ]);
 
         activity()->causedBy($request->user())->performedOn($document)->log('uploaded');
@@ -212,7 +212,7 @@ class DocumentController extends Controller
 
         $path = $document->s3_key;
 
-        if (!Storage::disk('local')->exists($path)) {
+        if (! Storage::disk('local')->exists($path)) {
             abort(404, 'File not found.');
         }
 
@@ -232,7 +232,7 @@ class DocumentController extends Controller
                 fclose($stream);
             }
         }, 200, [
-            'Content-Type'        => DocumentMediaType::responseType($document->mime_type),
+            'Content-Type' => DocumentMediaType::responseType($document->mime_type),
             // makeDisposition escapes and ASCII-folds the filename; string
             // concatenation would let a quote break the header.
             'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $filename, 'document'),
@@ -246,7 +246,7 @@ class DocumentController extends Controller
 
         $path = $document->s3_key;
 
-        if (!Storage::disk('local')->exists($path)) {
+        if (! Storage::disk('local')->exists($path)) {
             abort(404, 'File not found.');
         }
 

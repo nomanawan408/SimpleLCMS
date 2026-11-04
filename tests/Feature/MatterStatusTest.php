@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Contact;
 use App\Models\Matter;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -196,19 +196,19 @@ class MatterStatusTest extends TestCase
         // Created newest-first so creation order opposes deadline order.
         $noDeadline = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
         $far = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        \App\Models\Task::factory()->forFirm($firm, $admin)->create([
+        Task::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $far->id, 'status' => 'todo', 'due_date' => now()->addDays(11)->toDateString(),
         ]);
         $near = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        \App\Models\Task::factory()->forFirm($firm, $admin)->create([
+        Task::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $near->id, 'status' => 'todo', 'due_date' => now()->addDay()->toDateString(),
         ]);
         $overdue = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        \App\Models\Task::factory()->forFirm($firm, $admin)->create([
+        Task::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $overdue->id, 'status' => 'in_progress', 'due_date' => now()->subDays(13)->toDateString(),
         ]);
         // Done and deleted tasks must not drag a matter upward.
-        \App\Models\Task::factory()->forFirm($firm, $admin)->done()->create([
+        Task::factory()->forFirm($firm, $admin)->done()->create([
             'matter_id' => $noDeadline->id, 'due_date' => now()->subDays(30)->toDateString(),
         ]);
 
@@ -230,6 +230,7 @@ class MatterStatusTest extends TestCase
             ->get('/matters?status=awaiting_third_party')
             ->assertInertia(fn ($page) => $page->where('matters.total', 1));
     }
+
     public function test_inline_status_endpoint_changes_open_matter_and_stamps_close(): void
     {
         [$firmX, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
@@ -272,6 +273,7 @@ class MatterStatusTest extends TestCase
             ->put("/matters/{$matter->id}/status", ['status' => 'on_hold'])
             ->assertForbidden();
     }
+
     public function test_category_tabs_match_state_buckets_exactly(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
@@ -289,14 +291,14 @@ class MatterStatusTest extends TestCase
                 ->where('matters.total', 2)
                 ->where('buckets.opened', 2)
                 ->where('matters.data', fn ($data) => collect($data)->pluck('status')
-                    ->every(fn ($s) => in_array($s, \App\Models\Matter::OPENED_STATUSES, true))));
+                    ->every(fn ($s) => in_array($s, Matter::OPENED_STATUSES, true))));
 
         $this->actingAsUser($admin)->get('/matters?category=in_progress')
             ->assertInertia(fn ($page) => $page
                 ->where('matters.total', 2)
                 ->where('buckets.in_progress', 2)
                 ->where('matters.data', fn ($data) => collect($data)->pluck('status')
-                    ->every(fn ($s) => in_array($s, \App\Models\Matter::PROGRESS_STATUSES, true))));
+                    ->every(fn ($s) => in_array($s, Matter::PROGRESS_STATUSES, true))));
 
         $this->actingAsUser($admin)->get('/matters?category=on_hold')
             ->assertInertia(fn ($page) => $page->where('matters.total', 1));

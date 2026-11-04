@@ -16,16 +16,16 @@ class CalendarTest extends TestCase
         [$firm, $user] = $this->createFirmAndUser();
 
         $this->actingAsUser($user)->postJson('/calendar', [
-            'title'    => 'Client Meeting',
-            'type'     => 'appointment',
+            'title' => 'Client Meeting',
+            'type' => 'appointment',
             'start_at' => now()->addDay()->toDateTimeString(),
-            'end_at'   => now()->addDay()->addHour()->toDateTimeString(),
+            'end_at' => now()->addDay()->addHour()->toDateTimeString(),
         ])->assertOk()
-          ->assertJsonPath('event.title', 'Client Meeting');
+            ->assertJsonPath('event.title', 'Client Meeting');
 
         $this->assertDatabaseHas('calendar_events', [
             'firm_id' => $firm->id,
-            'title'   => 'Client Meeting',
+            'title' => 'Client Meeting',
         ]);
     }
 
@@ -35,8 +35,8 @@ class CalendarTest extends TestCase
         $start = now()->addDay()->toDateTimeString();
 
         $response = $this->actingAsUser($user)->postJson('/calendar', [
-            'title'    => 'Quick Call',
-            'type'     => 'appointment',
+            'title' => 'Quick Call',
+            'type' => 'appointment',
             'start_at' => $start,
         ])->assertOk();
 
@@ -71,7 +71,7 @@ class CalendarTest extends TestCase
 
     public function test_cannot_update_other_firms_event(): void
     {
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         $event2 = CalendarEvent::factory()->forFirm($firm2, $user2)->create();
 
@@ -89,15 +89,15 @@ class CalendarTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $this->actingAsUser($user)->postJson('/calendar', [
-            'title'         => 'Hearing',
-            'type'          => 'court_date',
-            'matter_id'     => $matter->id,
-            'start_at'      => now()->addWeek()->toDateTimeString(),
+            'title' => 'Hearing',
+            'type' => 'court_date',
+            'matter_id' => $matter->id,
+            'start_at' => now()->addWeek()->toDateTimeString(),
             'is_court_date' => true,
         ])->assertOk();
 
         $this->assertDatabaseHas('calendar_events', [
-            'matter_id'     => $matter->id,
+            'matter_id' => $matter->id,
             'is_court_date' => true,
         ]);
     }

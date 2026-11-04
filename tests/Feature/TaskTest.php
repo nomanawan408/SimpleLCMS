@@ -43,15 +43,15 @@ class TaskTest extends TestCase
         [$firm, $user] = $this->createFirmAndUser();
 
         $this->actingAsUser($user)->post('/tasks', [
-            'title'    => 'Draft contract',
+            'title' => 'Draft contract',
             'priority' => 'high',
             'due_date' => now()->addDays(3)->toDateString(),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('tasks', [
             'firm_id' => $firm->id,
-            'title'   => 'Draft contract',
-            'status'  => 'todo',
+            'title' => 'Draft contract',
+            'status' => 'todo',
         ]);
     }
 
@@ -59,19 +59,19 @@ class TaskTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndUser();
         $assignee = User::factory()->forFirm($firm)->create();
-        $matter   = Matter::factory()->forFirm($firm, $user)->create();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $this->actingAsUser($user)->post('/tasks', [
-            'title'       => 'File documents',
-            'priority'    => 'medium',
+            'title' => 'File documents',
+            'priority' => 'medium',
             'assignee_id' => $assignee->id,
-            'matter_id'   => $matter->id,
+            'matter_id' => $matter->id,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('tasks', [
-            'firm_id'     => $firm->id,
+            'firm_id' => $firm->id,
             'assignee_id' => $assignee->id,
-            'matter_id'   => $matter->id,
+            'matter_id' => $matter->id,
         ]);
     }
 
@@ -89,7 +89,7 @@ class TaskTest extends TestCase
 
     public function test_task_firm_isolation(): void
     {
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         Task::factory()->forFirm($firm2, $user2)->count(3)->create();
 

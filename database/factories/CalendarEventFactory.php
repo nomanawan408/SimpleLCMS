@@ -17,15 +17,16 @@ class CalendarEventFactory extends Factory
     public function definition(): array
     {
         $start = fake()->dateTimeBetween('now', '+30 days');
+
         return [
-            'firm_id'       => Firm::factory(),
+            'firm_id' => Firm::factory(),
             'created_by_id' => User::factory(),
-            'title'         => fake()->sentence(4),
-            'type'          => 'appointment',
-            'matter_id'     => null,
-            'start_at'      => $start,
-            'end_at'        => (clone $start)->modify('+1 hour'),
-            'location'      => null,
+            'title' => fake()->sentence(4),
+            'type' => 'appointment',
+            'matter_id' => null,
+            'start_at' => $start,
+            'end_at' => (clone $start)->modify('+1 hour'),
+            'location' => null,
             'is_court_date' => false,
         ];
     }
@@ -33,7 +34,7 @@ class CalendarEventFactory extends Factory
     public function forFirm(Firm $firm, ?User $user = null): static
     {
         return $this->state(fn () => [
-            'firm_id'       => $firm->id,
+            'firm_id' => $firm->id,
             'created_by_id' => $user?->id ?? User::factory()->forFirm($firm)->create()->id,
         ]);
     }

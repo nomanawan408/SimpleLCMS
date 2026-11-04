@@ -34,16 +34,16 @@ class ContactTest extends TestCase
         [$firm, $user] = $this->createFirmAndUser();
 
         $this->actingAsUser($user)->post('/contacts', [
-            'type'  => 'individual',
-            'name'  => 'Jane Doe',
+            'type' => 'individual',
+            'name' => 'Jane Doe',
             'email' => 'jane@example.com',
             'phone' => '07700900000',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('contacts', [
             'firm_id' => $firm->id,
-            'name'    => 'Jane Doe',
-            'type'    => 'individual',
+            'name' => 'Jane Doe',
+            'type' => 'individual',
         ]);
     }
 
@@ -56,8 +56,8 @@ class ContactTest extends TestCase
         $this->assignToMatter($user, $matter);
 
         $this->actingAsUser($user)->patch("/contacts/{$contact->id}", [
-            'type'  => 'individual',
-            'name'  => 'New Name',
+            'type' => 'individual',
+            'name' => 'New Name',
             'email' => $contact->email,
         ])->assertRedirect();
 
@@ -90,15 +90,15 @@ class ContactTest extends TestCase
         Contact::factory()->forFirm($firm)->create(['name' => 'Jane Doe', 'email' => 'jane@example.com']);
 
         $this->actingAsUser($user)->post('/contacts', [
-            'type'  => 'individual',
-            'name'  => 'Jane Doe',
+            'type' => 'individual',
+            'name' => 'Jane Doe',
             'email' => 'jane@example.com',
         ])->assertSessionHasErrors('duplicate');
     }
 
     public function test_contact_firm_isolation(): void
     {
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         Contact::factory()->forFirm($firm2)->count(3)->create();
 

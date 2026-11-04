@@ -20,6 +20,7 @@ class AutoCheckoutStaleSessions extends Command
         $hours = (int) ($this->option('hours') ?? 12);
         if ($hours < 1) {
             $this->error('Hours must be at least 1.');
+
             return self::FAILURE;
         }
 
@@ -47,11 +48,12 @@ class AutoCheckoutStaleSessions extends Command
         }
 
         if ($staleSessions->isEmpty()) {
-            $this->info('No stale sessions found (threshold: ' . $hours . 'h).');
+            $this->info('No stale sessions found (threshold: '.$hours.'h).');
+
             return self::SUCCESS;
         }
 
-        $this->info('Found ' . $staleSessions->count() . ' stale session(s) (threshold: ' . $hours . 'h, cutoff: ' . $cutoff->toDateTimeString() . ').');
+        $this->info('Found '.$staleSessions->count().' stale session(s) (threshold: '.$hours.'h, cutoff: '.$cutoff->toDateTimeString().').');
 
         if ($dryRun) {
             $this->warn('Dry-run mode: no changes will be made.');
@@ -63,15 +65,17 @@ class AutoCheckoutStaleSessions extends Command
         foreach ($staleSessions as $session) {
             $matter = Matter::where('id', $session->matter_id)->first();
 
-            if (!$matter) {
+            if (! $matter) {
                 $this->warn("Skipping session {$session->id} (user {$session->user_id}): matter {$session->matter_id} no longer exists.");
                 $skipped++;
+
                 continue;
             }
 
             if ((string) $matter->firm_id !== (string) $session->firm_id) {
                 $this->warn("Skipping session {$session->id} (user {$session->user_id}): firm_id mismatch (session {$session->firm_id} vs matter {$matter->firm_id}).");
                 $skipped++;
+
                 continue;
             }
 
@@ -97,18 +101,19 @@ class AutoCheckoutStaleSessions extends Command
 
             $hoursElapsed = (int) max(1, round(Carbon::parse($session->started_at)->diffInMinutes(Carbon::now()) / 60));
             // Prefer actual elapsed hours in the suffix, falling back to the threshold.
-            $suffix = ' [auto-checked out after ' . $hoursElapsed . 'h]';
+            $suffix = ' [auto-checked out after '.$hoursElapsed.'h]';
             if (str_contains((string) $session->description, '[auto-checked out')) {
                 $description = (string) $session->description;
             } else {
-                $description = trim((string) ($session->description ?? '')) . $suffix;
+                $description = trim((string) ($session->description ?? '')).$suffix;
             }
 
             $elapsedForLog = $session->elapsed_minutes;
 
             if ($dryRun) {
-                $this->line("Would auto-checkout session {$session->id}: user {$session->user_id} matter {$session->matter_id} ({$session->matter_name}) duration {$durationMinutes}m elapsed {$elapsedForLog}m rate {$rate} amount {$amount}" . ($capped ? ' [capped at 24h]' : '') . ($session->status === 'paused' ? ' [paused]' : ''));
+                $this->line("Would auto-checkout session {$session->id}: user {$session->user_id} matter {$session->matter_id} ({$session->matter_name}) duration {$durationMinutes}m elapsed {$elapsedForLog}m rate {$rate} amount {$amount}".($capped ? ' [capped at 24h]' : '').($session->status === 'paused' ? ' [paused]' : ''));
                 $checkedOut++;
+
                 continue;
             }
 
@@ -149,7 +154,7 @@ class AutoCheckoutStaleSessions extends Command
 
                 $checkedOut++;
             } catch (\Throwable $e) {
-                $this->error("Failed to auto-checkout session {$session->id}: " . $e->getMessage());
+                $this->error("Failed to auto-checkout session {$session->id}: ".$e->getMessage());
                 $skipped++;
             }
         }

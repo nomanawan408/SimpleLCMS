@@ -3,10 +3,14 @@
 namespace Tests;
 
 use App\Models\Firm;
+use App\Models\Matter;
 use App\Models\User;
+use App\Support\DefaultRoles;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -15,7 +19,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutMiddleware([
-            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+            PreventRequestForgery::class,
         ]);
 
         config(['inertia.testing.ensure_pages_exist' => false]);
@@ -25,7 +29,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function seedRolesAndPermissions(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         // Mirrors production (RolePermissionSeeder): the lawyer working set.
         // Visibility still comes from matter assignment and money visibility
@@ -59,7 +63,7 @@ abstract class TestCase extends BaseTestCase
         // row (see assignFirmRole). Single perm definition in DefaultRoles.
         $lawyer = Role::firstOrCreate(['name' => 'lawyer', 'guard_name' => 'web', 'firm_id' => null]);
         $lawyer->update(['is_system' => true]);
-        $lawyer->syncPermissions(\App\Support\DefaultRoles::LAWYER_PERMISSIONS);
+        $lawyer->syncPermissions(DefaultRoles::LAWYER_PERMISSIONS);
     }
 
     /**
@@ -82,9 +86,10 @@ abstract class TestCase extends BaseTestCase
 
     protected function createFirmAndAdmin(array $firmAttrs = [], array $userAttrs = []): array
     {
-        $firm  = Firm::factory()->create($firmAttrs);
+        $firm = Firm::factory()->create($firmAttrs);
         $admin = User::factory()->firmAdmin()->forFirm($firm)->create($userAttrs);
         $admin->assignRole('firm_admin');
+
         return [$firm, $admin];
     }
 
@@ -96,13 +101,14 @@ abstract class TestCase extends BaseTestCase
         if (Role::where('name', $role)->exists()) {
             $this->assignFirmRole($user, $role);
         }
+
         return [$firm, $user];
     }
 
     /**
      * Assign a user to a matter (the visibility gate for non-admins).
      */
-    protected function assignToMatter(User $user, \App\Models\Matter $matter): void
+    protected function assignToMatter(User $user, Matter $matter): void
     {
         $matter->assignees()->syncWithoutDetaching([$user->id]);
     }
@@ -119,6 +125,7 @@ abstract class TestCase extends BaseTestCase
     {
         $this->actingAs($user);
         session(['totp_verified' => true]);
+
         return $this;
     }
 }

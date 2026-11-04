@@ -14,9 +14,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 use Inertia\Inertia;
 use Inertia\Response;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class FirmController extends Controller
 {
@@ -32,23 +33,23 @@ class FirmController extends Controller
             // Every field the edit dialog can write must be sent back, or
             // saving an edit resets the ones it never received.
             'firms' => $firms->map(fn ($firm) => [
-                'id'                  => $firm->id,
-                'name'                => $firm->name,
-                'slug'                => $firm->slug,
-                'plan'                => $firm->plan,
+                'id' => $firm->id,
+                'name' => $firm->name,
+                'slug' => $firm->slug,
+                'plan' => $firm->plan,
                 'subscription_status' => $firm->subscription_status,
-                'trial_ends_at'       => $firm->trial_ends_at,
-                'email'               => $firm->email,
-                'phone'               => $firm->phone,
-                'address_line1'       => $firm->address_line1,
-                'city'                => $firm->city,
-                'postcode'            => $firm->postcode,
-                'timezone'            => $firm->timezone,
+                'trial_ends_at' => $firm->trial_ends_at,
+                'email' => $firm->email,
+                'phone' => $firm->phone,
+                'address_line1' => $firm->address_line1,
+                'city' => $firm->city,
+                'postcode' => $firm->postcode,
+                'timezone' => $firm->timezone,
                 'default_hourly_rate' => $firm->default_hourly_rate,
-                'vat_rate'            => $firm->vat_rate,
-                'users_count'         => $firm->users_count,
-                'matters_count'       => $firm->matters_count,
-                'created_at'          => $firm->created_at,
+                'vat_rate' => $firm->vat_rate,
+                'users_count' => $firm->users_count,
+                'matters_count' => $firm->matters_count,
+                'created_at' => $firm->created_at,
             ]),
         ]);
     }
@@ -70,61 +71,61 @@ class FirmController extends Controller
         abort_unless($request->user()->hasRole('super_admin'), 403);
 
         $validated = $request->validate([
-            'name'               => ['required', 'string', 'max:255'],
-            'slug'               => ['required', 'string', 'max:255', 'unique:firms,slug'],
-            'email'              => ['nullable', 'email', 'max:255'],
-            'phone'              => ['nullable', 'string', 'max:50'],
-            'plan'               => ['required', 'in:starter,professional,enterprise'],
-            'subscription_status'=> ['required', 'in:trial,active,past_due,cancelled'],
-            'trial_ends_at'      => ['nullable', 'date'],
-            'address_line1'      => ['nullable', 'string', 'max:255'],
-            'city'               => ['nullable', 'string', 'max:100'],
-            'postcode'           => ['nullable', 'string', 'max:20'],
-            'timezone'           => ['nullable', 'string', 'max:50'],
-            'default_hourly_rate'=> ['nullable', 'numeric', 'min:0'],
-            'vat_rate'           => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['required', 'string', 'max:255', 'unique:firms,slug'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'plan' => ['required', 'in:starter,professional,enterprise'],
+            'subscription_status' => ['required', 'in:trial,active,past_due,cancelled'],
+            'trial_ends_at' => ['nullable', 'date'],
+            'address_line1' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'postcode' => ['nullable', 'string', 'max:20'],
+            'timezone' => ['nullable', 'string', 'max:50'],
+            'default_hourly_rate' => ['nullable', 'numeric', 'min:0'],
+            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             // Admin person details
-            'admin_name'         => ['required', 'string', 'max:255'],
-            'admin_email'        => ['required', 'email', 'max:255', 'unique:users,email'],
+            'admin_name' => ['required', 'string', 'max:255'],
+            'admin_email' => ['required', 'email', 'max:255', 'unique:users,email'],
         ]);
 
         $setupToken = Str::random(64);
 
         DB::transaction(function () use ($validated, $setupToken, &$firm, &$admin) {
             $firm = Firm::create([
-                'name'               => $validated['name'],
-                'slug'               => $validated['slug'],
-                'email'              => $validated['email'] ?? null,
-                'phone'              => $validated['phone'] ?? null,
-                'plan'               => $validated['plan'],
-                'subscription_status'=> $validated['subscription_status'],
-                'trial_ends_at'      => $validated['trial_ends_at'] ?? null,
-                'address_line1'      => $validated['address_line1'] ?? null,
-                'city'               => $validated['city'] ?? null,
-                'postcode'           => $validated['postcode'] ?? null,
-                'timezone'           => $validated['timezone'] ?? 'Europe/London',
-                'default_hourly_rate'=> $validated['default_hourly_rate'] ?? 250,
-                'vat_rate'           => $validated['vat_rate'] ?? 20,
-                'invoice_prefix'     => strtoupper(Str::substr($validated['name'], 0, 3)),
-                'invoice_sequence'   => 1,
+                'name' => $validated['name'],
+                'slug' => $validated['slug'],
+                'email' => $validated['email'] ?? null,
+                'phone' => $validated['phone'] ?? null,
+                'plan' => $validated['plan'],
+                'subscription_status' => $validated['subscription_status'],
+                'trial_ends_at' => $validated['trial_ends_at'] ?? null,
+                'address_line1' => $validated['address_line1'] ?? null,
+                'city' => $validated['city'] ?? null,
+                'postcode' => $validated['postcode'] ?? null,
+                'timezone' => $validated['timezone'] ?? 'Europe/London',
+                'default_hourly_rate' => $validated['default_hourly_rate'] ?? 250,
+                'vat_rate' => $validated['vat_rate'] ?? 20,
+                'invoice_prefix' => strtoupper(Str::substr($validated['name'], 0, 3)),
+                'invoice_sequence' => 1,
                 'payment_terms_days' => 30,
             ]);
 
             // Credential-equivalent: never mass-assignable (see Firm::$fillable).
             $firm->forceFill([
-                'setup_token'            => $setupToken,
+                'setup_token' => $setupToken,
                 'setup_token_expires_at' => now()->addHours(72),
             ])->save();
 
             $tempPassword = Str::random(12);
             $admin = User::create([
-                'firm_id'            => $firm->id,
-                'full_name'          => $validated['admin_name'],
-                'email'              => $validated['admin_email'],
-                'password'           => Hash::make($tempPassword),
-                'role'               => 'firm_admin',
-                'is_active'          => true,
-                'email_verified_at'  => now(),
+                'firm_id' => $firm->id,
+                'full_name' => $validated['admin_name'],
+                'email' => $validated['admin_email'],
+                'password' => Hash::make($tempPassword),
+                'role' => 'firm_admin',
+                'is_active' => true,
+                'email_verified_at' => now(),
             ]);
             $admin->syncRoles(['firm_admin']);
         });
@@ -149,18 +150,18 @@ class FirmController extends Controller
         abort_unless($request->user()->hasRole('super_admin'), 403);
 
         $validated = $request->validate([
-            'name'               => ['sometimes', 'string', 'max:255'],
-            'plan'               => ['sometimes', 'in:starter,professional,enterprise'],
-            'subscription_status'=> ['sometimes', 'in:trial,active,past_due,cancelled'],
-            'trial_ends_at'      => ['nullable', 'date'],
-            'email'              => ['nullable', 'email', 'max:255'],
-            'phone'              => ['nullable', 'string', 'max:50'],
-            'address_line1'      => ['nullable', 'string', 'max:255'],
-            'city'               => ['nullable', 'string', 'max:100'],
-            'postcode'           => ['nullable', 'string', 'max:20'],
-            'timezone'           => ['nullable', 'string', 'max:50'],
-            'default_hourly_rate'=> ['nullable', 'numeric', 'min:0'],
-            'vat_rate'           => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'name' => ['sometimes', 'string', 'max:255'],
+            'plan' => ['sometimes', 'in:starter,professional,enterprise'],
+            'subscription_status' => ['sometimes', 'in:trial,active,past_due,cancelled'],
+            'trial_ends_at' => ['nullable', 'date'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'address_line1' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'postcode' => ['nullable', 'string', 'max:20'],
+            'timezone' => ['nullable', 'string', 'max:50'],
+            'default_hourly_rate' => ['nullable', 'numeric', 'min:0'],
+            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $firm->update($validated);
@@ -207,7 +208,7 @@ class FirmController extends Controller
             $firm->delete();
         });
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         foreach ($documentKeys as $key) {
             if (Storage::disk('local')->exists($key)) {

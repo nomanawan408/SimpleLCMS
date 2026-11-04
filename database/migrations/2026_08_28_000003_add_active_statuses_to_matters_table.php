@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     private const OLD_VALUES = ['open', 'pending_court_date', 'awaiting_client', 'awaiting_opponent', 'on_hold', 'closed', 'archived'];
+
     private const NEW_VALUES = [...self::OLD_VALUES, 'actively_progressing', 'reviewing', 'being_worked'];
 
     public function up(): void

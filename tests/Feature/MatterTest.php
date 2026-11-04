@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\CalendarEvent;
 use App\Models\Contact;
 use App\Models\Matter;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -28,16 +30,16 @@ class MatterTest extends TestCase
         $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($admin)->post('/matters', [
-            'name'                => 'Smith v Jones',
-            'practice_area'       => 'litigation',
-            'fee_arrangement'     => 'hourly_rate',
+            'name' => 'Smith v Jones',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
-            'contact_ids'         => [$contact->id],
+            'contact_ids' => [$contact->id],
         ])->assertRedirect();
 
         $this->assertDatabaseHas('matters', [
             'firm_id' => $firm->id,
-            'name'    => 'Smith v Jones',
+            'name' => 'Smith v Jones',
         ]);
     }
 
@@ -47,18 +49,18 @@ class MatterTest extends TestCase
         $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($admin)->post('/matters', [
-            'name'                => 'Smith v Jones',
-            'practice_area'       => 'litigation',
-            'fee_arrangement'     => 'hourly_rate',
+            'name' => 'Smith v Jones',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
-            'contact_ids'         => [$contact->id],
+            'contact_ids' => [$contact->id],
         ])->assertRedirect();
 
         $number = Matter::where('firm_id', $firm->id)->value('matter_number');
 
         // YYYY + 4 random digits (not month/day) + initials + serial.
         $this->assertMatchesRegularExpression(
-            '/^' . now()->format('Y') . '\d{4}-[A-Z]{2}-\d{5}$/',
+            '/^'.now()->format('Y').'\d{4}-[A-Z]{2}-\d{5}$/',
             $number
         );
     }
@@ -78,10 +80,10 @@ class MatterTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         // Both exist: the add never overwrites, earliest stays the headline.
-        $this->assertSame(2, \App\Models\CalendarEvent::where('matter_id', $matter->id)->where('is_court_date', true)->count());
+        $this->assertSame(2, CalendarEvent::where('matter_id', $matter->id)->where('is_court_date', true)->count());
         $this->assertSame(now()->addDays(10)->toDateString(), substr($matter->fresh()->hearing_date, 0, 10));
 
-        $second = \App\Models\CalendarEvent::where('matter_id', $matter->id)->orderBy('start_at', 'desc')->first();
+        $second = CalendarEvent::where('matter_id', $matter->id)->orderBy('start_at', 'desc')->first();
         $this->assertSame('14:30', $second->start_at->format('H:i'));
     }
 
@@ -96,7 +98,7 @@ class MatterTest extends TestCase
             'hearing_time' => '10:00',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $first = \App\Models\CalendarEvent::where('matter_id', $matter->id)->first();
+        $first = CalendarEvent::where('matter_id', $matter->id)->first();
         $this->assertSame('11:00', $first->end_at->format('H:i'));
 
         $this->actingAsUser($admin)->post("/matters/{$matter->id}/hearing-dates", [
@@ -106,7 +108,7 @@ class MatterTest extends TestCase
             'hearing_end_time' => '16:30',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $second = \App\Models\CalendarEvent::where('matter_id', $matter->id)->orderBy('start_at', 'desc')->first();
+        $second = CalendarEvent::where('matter_id', $matter->id)->orderBy('start_at', 'desc')->first();
         $this->assertSame('14:00', $second->start_at->format('H:i'));
         $this->assertSame(now()->addDays(21)->toDateString(), $second->end_at->toDateString());
         $this->assertSame('16:30', $second->end_at->format('H:i'));
@@ -116,7 +118,7 @@ class MatterTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        $event = \App\Models\CalendarEvent::factory()->forFirm($firm, $admin)->create([
+        $event = CalendarEvent::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $matter->id, 'is_court_date' => true,
             'start_at' => now()->addDays(7)->setTime(9, 0),
             'end_at' => now()->addDays(12)->setTime(17, 30),
@@ -139,7 +141,7 @@ class MatterTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
         $make = function (string $name, int $startDay, int $endDay) use ($firm, $admin) {
             $matter = Matter::factory()->forFirm($firm, $admin)->create(['name' => $name]);
-            \App\Models\CalendarEvent::factory()->forFirm($firm, $admin)->create([
+            CalendarEvent::factory()->forFirm($firm, $admin)->create([
                 'matter_id' => $matter->id, 'is_court_date' => true,
                 'start_at' => now()->addDays($startDay)->setTime(9, 0),
                 'end_at' => now()->addDays($endDay)->setTime(17, 30),
@@ -151,7 +153,7 @@ class MatterTest extends TestCase
         $second = $make('Earlier second', 5, 9);
         // A second, later hearing on the same matter: eager loading must
         // still match the earliest per parent.
-        \App\Models\CalendarEvent::factory()->forFirm($firm, $admin)->create([
+        CalendarEvent::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $second->id, 'is_court_date' => true,
             'start_at' => now()->addDays(15)->setTime(9, 0),
             'end_at' => now()->addDays(16)->setTime(17, 30),
@@ -170,14 +172,14 @@ class MatterTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
         foreach ([3, 10] as $days) {
-            \App\Models\CalendarEvent::factory()->forFirm($firm, $admin)->create([
+            CalendarEvent::factory()->forFirm($firm, $admin)->create([
                 'matter_id' => $matter->id, 'is_court_date' => true,
                 'start_at' => now()->addDays($days)->setTime(10, 0),
                 'end_at' => now()->addDays($days)->setTime(11, 0),
             ]);
         }
         // A past hearing is not upcoming and must not be counted or listed.
-        \App\Models\CalendarEvent::factory()->forFirm($firm, $admin)->create([
+        CalendarEvent::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $matter->id, 'is_court_date' => true,
             'start_at' => now()->subDays(2)->setTime(10, 0),
             'end_at' => now()->subDays(2)->setTime(11, 0),
@@ -203,7 +205,7 @@ class MatterTest extends TestCase
             'hearing_end_date' => now()->addDays(9)->toDateString(),
         ])->assertSessionHasErrors('hearing_end_date');
 
-        $this->assertSame(0, \App\Models\CalendarEvent::where('matter_id', $matter->id)->count());
+        $this->assertSame(0, CalendarEvent::where('matter_id', $matter->id)->count());
     }
 
     public function test_hearing_dates_are_scoped_to_the_matter(): void
@@ -212,7 +214,7 @@ class MatterTest extends TestCase
         [$firmB, $adminB] = $this->createFirmAndAdmin();
         $matterA = Matter::factory()->forFirm($firmA, $adminA)->create();
         $matterB = Matter::factory()->forFirm($firmB, $adminB)->create();
-        $foreign = \App\Models\CalendarEvent::factory()->forFirm($firmB, $adminB)->create([
+        $foreign = CalendarEvent::factory()->forFirm($firmB, $adminB)->create([
             'matter_id' => $matterB->id, 'is_court_date' => true, 'start_at' => now()->addDays(5),
         ]);
 
@@ -226,7 +228,7 @@ class MatterTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        \App\Models\Task::factory()->forFirm($firm, $admin)->create([
+        Task::factory()->forFirm($firm, $admin)->create([
             'matter_id' => $matter->id, 'status' => 'todo', 'due_date' => null,
         ]);
 
@@ -234,7 +236,7 @@ class MatterTest extends TestCase
             'deadline' => '2026-10-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame('2026-10-01 16:00:00', \App\Models\Task::where('matter_id', $matter->id)->value('due_date')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-01 16:00:00', Task::where('matter_id', $matter->id)->value('due_date')->format('Y-m-d H:i:s'));
     }
 
     public function test_reformat_command_rewrites_old_numbers_keeping_serial(): void
@@ -255,14 +257,14 @@ class MatterTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $paralegal = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
-        $contact   = Contact::factory()->forFirm($firm)->create();
+        $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($paralegal)->post('/matters', [
-            'name'                => 'Test Matter',
-            'practice_area'       => 'litigation',
-            'fee_arrangement'     => 'hourly_rate',
+            'name' => 'Test Matter',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
-            'contact_ids'         => [$contact->id],
+            'contact_ids' => [$contact->id],
         ])->assertStatus(403);
     }
 
@@ -272,9 +274,9 @@ class MatterTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'Old Name']);
 
         $this->actingAsUser($admin)->patch("/matters/{$matter->id}", [
-            'name'                => 'New Name',
-            'practice_area'       => 'family_law',
-            'fee_arrangement'     => 'fixed_fee',
+            'name' => 'New Name',
+            'practice_area' => 'family_law',
+            'fee_arrangement' => 'fixed_fee',
             'responsible_user_id' => $admin->id,
         ])->assertRedirect();
 
@@ -285,7 +287,7 @@ class MatterTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $solicitor = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
-        $matter    = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
 
         $this->actingAsUser($solicitor)->delete("/matters/{$matter->id}")
             ->assertStatus(403);
@@ -298,7 +300,7 @@ class MatterTest extends TestCase
 
     public function test_matter_firm_isolation(): void
     {
-        [$firm,  $admin]  = $this->createFirmAndAdmin();
+        [$firm,  $admin] = $this->createFirmAndAdmin();
         [$firm2, $admin2] = $this->createFirmAndAdmin();
         Matter::factory()->forFirm($firm2, $admin2)->count(2)->create();
 

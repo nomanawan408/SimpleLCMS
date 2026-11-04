@@ -10,6 +10,7 @@ class MatterUser extends Pivot
     use HasUuids;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $table = 'matter_user';

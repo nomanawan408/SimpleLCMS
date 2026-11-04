@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -17,7 +18,7 @@ return new class extends Migration
 
         // Backfill names in PHP so fresh databases work consistently on MySQL,
         // PostgreSQL, and SQLite.
-        \Illuminate\Support\Facades\DB::table('contacts')
+        DB::table('contacts')
             ->whereIn('type', ['individual', 'other_party'])
             ->whereNotNull('name')
             ->where('name', '!=', '')
@@ -31,7 +32,7 @@ return new class extends Migration
                     return;
                 }
 
-                \Illuminate\Support\Facades\DB::table('contacts')
+                DB::table('contacts')
                     ->where('id', $contact->id)
                     ->update([
                         'first_name' => $parts[0],

@@ -7,6 +7,8 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use PragmaRX\Google2FA\Google2FA;
@@ -109,14 +111,14 @@ class TwoFactorController extends Controller
         $compact = strtoupper((string) preg_replace('/[^A-Z0-9]/i', '', $request->code));
         $candidates = [$request->code];
         if (strlen($compact) === 12) {
-            $candidates[] = substr($compact, 0, 4) . '-' . substr($compact, 4, 4) . '-' . substr($compact, 8, 4);
+            $candidates[] = substr($compact, 0, 4).'-'.substr($compact, 4, 4).'-'.substr($compact, 8, 4);
         }
 
         $hashes = $user->totp_recovery_codes ?? [];
         $matched = null;
         foreach ($hashes as $index => $hash) {
             foreach ($candidates as $candidate) {
-                if (\Illuminate\Support\Facades\Hash::check($candidate, $hash)) {
+                if (Hash::check($candidate, $hash)) {
                     $matched = $index;
                     break 2;
                 }
@@ -230,7 +232,7 @@ class TwoFactorController extends Controller
             'totp_last_timestamp' => $timestamp,
             'totp_failed_count' => 0,
             'totp_recovery_codes' => array_map(
-                fn ($code) => \Illuminate\Support\Facades\Hash::make($code),
+                fn ($code) => Hash::make($code),
                 $plainCodes
             ),
         ])->save();
@@ -289,7 +291,7 @@ class TwoFactorController extends Controller
         $plainCodes = $this->freshRecoveryCodes();
         $user->forceFill([
             'totp_recovery_codes' => array_map(
-                fn ($code) => \Illuminate\Support\Facades\Hash::make($code),
+                fn ($code) => Hash::make($code),
                 $plainCodes
             ),
         ])->save();
@@ -309,8 +311,8 @@ class TwoFactorController extends Controller
     {
         $codes = [];
         for ($i = 0; $i < 8; $i++) {
-            $raw = strtoupper(\Illuminate\Support\Str::random(12));
-            $codes[] = substr($raw, 0, 4) . '-' . substr($raw, 4, 4) . '-' . substr($raw, 8, 4);
+            $raw = strtoupper(Str::random(12));
+            $codes[] = substr($raw, 0, 4).'-'.substr($raw, 4, 4).'-'.substr($raw, 8, 4);
         }
 
         return $codes;

@@ -34,15 +34,15 @@ class DashboardController extends Controller
 
         return Inertia::render('SuperAdmin/Dashboard', [
             'stats' => [
-                'total_firms'    => $totalFirms,
-                'active_firms'   => $activeFirms,
-                'trial_firms'    => $trialFirms,
-                'cancelled_firms'=> $cancelledFirms,
-                'total_users'    => $totalUsers,
-                'active_users'   => $activeUsers,
+                'total_firms' => $totalFirms,
+                'active_firms' => $activeFirms,
+                'trial_firms' => $trialFirms,
+                'cancelled_firms' => $cancelledFirms,
+                'total_users' => $totalUsers,
+                'active_users' => $activeUsers,
             ],
-            'recentFirms'    => $recentFirms,
-            'planBreakdown'  => $planBreakdown,
+            'recentFirms' => $recentFirms,
+            'planBreakdown' => $planBreakdown,
         ]);
     }
 }

@@ -6,14 +6,15 @@ use App\Models\Concerns\BelongsToFirm;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class BankReconciliation extends Model
 {
     use BelongsToFirm, HasUuids, LogsActivity;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -32,12 +33,12 @@ class BankReconciliation extends Model
     protected function casts(): array
     {
         return [
-            'as_at_date'                      => 'date',
-            'reconciliation_date'             => 'date',
-            'paper_statement_balance'         => 'decimal:2',
-            'system_cash_sheet_balance'       => 'decimal:2',
+            'as_at_date' => 'date',
+            'reconciliation_date' => 'date',
+            'paper_statement_balance' => 'decimal:2',
+            'system_cash_sheet_balance' => 'decimal:2',
             'aggregate_client_ledger_balance' => 'decimal:2',
-            'discrepancy'                     => 'decimal:2',
+            'discrepancy' => 'decimal:2',
         ];
     }
 
@@ -46,6 +47,13 @@ class BankReconciliation extends Model
         return LogOptions::defaults()->logFillable();
     }
 
-    public function firm(): BelongsTo { return $this->belongsTo(Firm::class); }
-    public function performer(): BelongsTo { return $this->belongsTo(User::class, 'performed_by'); }
+    public function firm(): BelongsTo
+    {
+        return $this->belongsTo(Firm::class);
+    }
+
+    public function performer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'performed_by');
+    }
 }

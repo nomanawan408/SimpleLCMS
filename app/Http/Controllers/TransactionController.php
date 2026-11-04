@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Payment;
@@ -12,13 +13,13 @@ use Inertia\Response;
 
 class TransactionController extends Controller
 {
-    use \App\Http\Controllers\Concerns\SortsIndexTables;
+    use SortsIndexTables;
 
     public function index(Request $request): Response
     {
         abort_unless($request->user()->canViewFinances(), 403);
 
-        $user   = $request->user();
+        $user = $request->user();
         $firmId = $user->firm_id;
 
         $query = Payment::with(['invoice', 'invoice.matter', 'invoice.matter.contacts'])
@@ -28,12 +29,12 @@ class TransactionController extends Controller
         $sortBy = $request->input('sort_by');
         $sortDir = $this->normalizeSortDir($request->input('sort_dir'));
         $sortApplied = $this->applyTableSort($query, [
-            'date'    => ['expr' => 'payments.paid_at'],
-            'matter'  => ['expr' => '(SELECT name FROM matters WHERE matters.id = (SELECT matter_id FROM invoices WHERE invoices.id = payments.invoice_id))'],
+            'date' => ['expr' => 'payments.paid_at'],
+            'matter' => ['expr' => '(SELECT name FROM matters WHERE matters.id = (SELECT matter_id FROM invoices WHERE invoices.id = payments.invoice_id))'],
             'invoice' => ['expr' => '(SELECT invoice_number FROM invoices WHERE invoices.id = payments.invoice_id)'],
-            'method'  => ['expr' => 'payments.method'],
-            'amount'  => ['expr' => 'payments.amount'],
-            'notes'   => ['expr' => 'payments.notes'],
+            'method' => ['expr' => 'payments.method'],
+            'amount' => ['expr' => 'payments.amount'],
+            'notes' => ['expr' => 'payments.notes'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;
@@ -77,15 +78,15 @@ class TransactionController extends Controller
             : $q->whereHas('invoice.matter', fn ($qq) => $qq->visibleTo($request->user()));
 
         $stats = [
-            'total_received'      => (float) $assignedScope(Payment::where('firm_id', $firmId))->sum('amount'),
+            'total_received' => (float) $assignedScope(Payment::where('firm_id', $firmId))->sum('amount'),
             'received_this_month' => (float) $assignedScope(Payment::where('firm_id', $firmId))
-                                         ->whereMonth('paid_at',  now()->month)
-                                         ->whereYear('paid_at',  now()->year)
-                                         ->sum('amount'),
-            'received_this_week'  => (float) $assignedScope(Payment::where('firm_id', $firmId))
-                                         ->whereBetween('paid_at', [now()->startOfWeek(), now()->endOfWeek()])
-                                         ->sum('amount'),
-            'outstanding'         => (float) $outstanding,
+                ->whereMonth('paid_at', now()->month)
+                ->whereYear('paid_at', now()->year)
+                ->sum('amount'),
+            'received_this_week' => (float) $assignedScope(Payment::where('firm_id', $firmId))
+                ->whereBetween('paid_at', [now()->startOfWeek(), now()->endOfWeek()])
+                ->sum('amount'),
+            'outstanding' => (float) $outstanding,
         ];
 
         $matters = Matter::where('firm_id', $firmId)
@@ -101,20 +102,20 @@ class TransactionController extends Controller
             ->orderBy('created_at', 'desc')
             ->get(['id', 'invoice_number', 'total', 'status', 'matter_id'])
             ->map(fn ($inv) => [
-                'id'             => $inv->id,
+                'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
-                'total'          => (float) $inv->total,
-                'status'         => $inv->status,
-                'matter_name'    => $inv->matter?->name ?? '—',
-                'matter_number'  => $inv->matter?->matter_number ?? '—',
+                'total' => (float) $inv->total,
+                'status' => $inv->status,
+                'matter_name' => $inv->matter?->name ?? '—',
+                'matter_number' => $inv->matter?->matter_number ?? '—',
             ]);
 
         return Inertia::render('Transactions/Index', [
             'transactions' => $transactions,
-            'stats'        => $stats,
-            'matters'      => $matters,
+            'stats' => $stats,
+            'matters' => $matters,
             'openInvoices' => $openInvoices,
-            'filters'      => [...$request->only('matter_id', 'method', 'date_from', 'date_to'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
+            'filters' => [...$request->only('matter_id', 'method', 'date_from', 'date_to'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
         ]);
     }
 
@@ -122,15 +123,15 @@ class TransactionController extends Controller
     {
         abort_unless($request->user()->canManageFinances(), 403);
 
-        $user   = $request->user();
+        $user = $request->user();
         $firmId = $user->firm_id;
 
         $validated = $request->validate([
             'invoice_id' => ['required', 'uuid', Rule::exists('invoices', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
-            'amount'     => ['required', 'numeric', 'min:0.01'],
-            'method'     => ['required', 'in:cash,cheque,bank_transfer,stripe_card,stripe_sepa'],
-            'paid_at'    => ['required', 'date'],
-            'notes'      => ['nullable', 'string', 'max:500'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'method' => ['required', 'in:cash,cheque,bank_transfer,stripe_card,stripe_sepa'],
+            'paid_at' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $invoice = Invoice::where('id', $validated['invoice_id'])
@@ -139,12 +140,12 @@ class TransactionController extends Controller
             ->firstOrFail();
 
         $payment = Payment::create([
-            'firm_id'    => $firmId,
+            'firm_id' => $firmId,
             'invoice_id' => $invoice->id,
-            'amount'     => $validated['amount'],
-            'method'     => $validated['method'],
-            'paid_at'    => $validated['paid_at'],
-            'notes'      => $validated['notes'] ?? null,
+            'amount' => $validated['amount'],
+            'method' => $validated['method'],
+            'paid_at' => $validated['paid_at'],
+            'notes' => $validated['notes'] ?? null,
         ]);
 
         $totalPaid = Payment::where('invoice_id', $invoice->id)->sum('amount');

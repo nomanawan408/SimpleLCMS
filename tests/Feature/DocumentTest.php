@@ -22,18 +22,18 @@ class DocumentTest extends TestCase
         $file = UploadedFile::fake()->create('contract.pdf', 100, 'application/pdf');
 
         $this->actingAsUser($user)->post('/documents', [
-            'file'              => $file,
-            'matter_id'         => $matter->id,
-            'folder'            => 'Contracts',
+            'file' => $file,
+            'matter_id' => $matter->id,
+            'folder' => 'Contracts',
             'is_client_visible' => false,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('documents', [
-            'firm_id'       => $firm->id,
-            'matter_id'     => $matter->id,
-            'folder'        => 'Contracts',
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'folder' => 'Contracts',
             // Normal filenames pass through byte-identical.
-            'name'          => 'contract.pdf',
+            'name' => 'contract.pdf',
             'original_name' => 'contract.pdf',
         ]);
     }
@@ -47,7 +47,7 @@ class DocumentTest extends TestCase
         $file = UploadedFile::fake()->create("Adviser's Certificate.pdf", 444, 'application/pdf');
 
         $this->actingAsUser($user)->post('/documents', [
-            'file'      => $file,
+            'file' => $file,
             'matter_id' => $matter->id,
         ])->assertSessionHasNoErrors();
 
@@ -71,7 +71,7 @@ class DocumentTest extends TestCase
         $file = UploadedFile::fake()->create('VID-20260929-WA0002.mp4', 15 * 1024, 'video/mp4');
 
         $this->actingAsUser($user)->post('/documents', [
-            'file'      => $file,
+            'file' => $file,
             'matter_id' => $matter->id,
         ])->assertSessionHasNoErrors();
 
@@ -102,7 +102,7 @@ class DocumentTest extends TestCase
         $oversized = UploadedFile::fake()->create('huge.pdf', 150 * 1024, 'application/pdf');
 
         $this->actingAsUser($user)->post('/documents', [
-            'file'      => $oversized,
+            'file' => $oversized,
             'matter_id' => $matter->id,
         ])->assertSessionHasErrors('file');
 
@@ -110,7 +110,7 @@ class DocumentTest extends TestCase
         $bundle = UploadedFile::fake()->create('bundle.pdf', 43 * 1024, 'application/pdf');
 
         $this->actingAsUser($user)->post('/documents', [
-            'file'      => $bundle,
+            'file' => $bundle,
             'matter_id' => $matter->id,
         ])->assertSessionHasNoErrors();
     }
@@ -122,14 +122,14 @@ class DocumentTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $doc = Document::create([
-            'firm_id'          => $firm->id,
-            'matter_id'        => $matter->id,
-            'uploaded_by_id'   => $user->id,
-            'name'             => 'test.pdf',
-            'original_name'    => 'test.pdf',
-            'folder'           => 'general',
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'test.pdf',
+            'original_name' => 'test.pdf',
+            'folder' => 'general',
             'is_client_visible' => false,
-            'is_signed'        => false,
+            'is_signed' => false,
         ]);
 
         $this->actingAsUser($user)->delete("/documents/{$doc->id}")
@@ -167,7 +167,7 @@ class DocumentTest extends TestCase
     public function test_cannot_upload_to_other_firms_matter(): void
     {
         Storage::fake('local');
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         $matter2 = Matter::factory()->forFirm($firm2, $user2)->create();
 
@@ -177,7 +177,7 @@ class DocumentTest extends TestCase
         // a valid value -- and the BelongsToFirm scope means it is not
         // visible either. Both fail closed.
         $this->actingAsUser($user)->post('/documents', [
-            'file'      => $file,
+            'file' => $file,
             'matter_id' => $matter2->id,
         ])->assertSessionHasErrors('matter_id');
 

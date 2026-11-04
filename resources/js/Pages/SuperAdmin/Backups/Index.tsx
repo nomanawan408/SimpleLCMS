@@ -6,6 +6,8 @@ import {
 } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn, formatDate } from '@/lib/utils';
 import { Download, Trash2, Upload, HardDrive, AlertCircle } from 'lucide-react';
 import { useState } from 'react';
@@ -23,6 +25,7 @@ interface Backup {
 
 interface Props {
     backups: Backup[];
+    uploadLimit: number;
 }
 
 
@@ -56,7 +59,7 @@ const Choice = ({ id, checked, onChange, disabled, label, hint }: {
     </label>
 );
 
-export default function BackupsIndex({ backups }: Props) {
+export default function BackupsIndex({ backups, uploadLimit }: Props) {
     const [creating, setCreating] = useState(false);
     const [restoreProcessing, setRestoreProcessing] = useState(false);
 
@@ -108,6 +111,107 @@ export default function BackupsIndex({ backups }: Props) {
             onFinish: () => setRestoreProcessing(false),
             onError: () => setRestoreProcessing(false),
         });
+    };
+
+    const [uploadFile, setUploadFile] = useState<File | null>(null);
+    const [uploadConfirmation, setUploadConfirmation] = useState('');
+    const [uploadDatabase, setUploadDatabase] = useState(true);
+    const [uploadFiles, setUploadFiles] = useState(true);
+    const [uploading, setUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+
+    // Keep each slice well below PHP's post_max_size: the request is rejected
+    // before Laravel runs if the whole archive is posted in one go. The server
+    // reports the smaller of upload_max_filesize and post_max_size.
+    const CHUNK_SIZE = uploadLimit > 0
+        ? Math.min(10 * 1024 * 1024, Math.floor(uploadLimit * 0.8))
+        : 10 * 1024 * 1024;
+    const chunkSizeMb = Math.max(1, Math.round((CHUNK_SIZE / (1024 * 1024)) * 10) / 10);
+
+    const handleUploadRestore = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setUploadError(null);
+
+        if (!uploadFile) {
+            alert('Choose a backup file to upload.');
+            return;
+        }
+
+        if (uploadConfirmation !== 'RESTORE') {
+            alert('Type RESTORE to confirm.');
+            return;
+        }
+
+        if (!uploadDatabase && !uploadFiles) {
+            alert('Choose at least one thing to restore.');
+            return;
+        }
+
+        if (!confirm('WARNING: This will completely replace the current database and files with the uploaded backup. Are you absolutely sure?')) {
+            return;
+        }
+
+        const uploadId = (crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)))
+            .map((byte) => byte.toString(16).padStart(2, '0'))
+            .join('')).replace(/-/g, '');
+        const total = Math.max(1, Math.ceil(uploadFile.size / CHUNK_SIZE));
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+
+        setUploading(true);
+        setUploadProgress(0);
+
+        try {
+            for (let index = 0; index < total; index++) {
+                const body = new FormData();
+                body.append('upload_id', uploadId);
+                body.append('index', String(index));
+                body.append('total', String(total));
+                body.append(
+                    'chunk',
+                    uploadFile.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE),
+                    `${index}.part`,
+                );
+
+                const response = await fetch('/superadmin/backups/upload/chunk', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                    credentials: 'same-origin',
+                    body,
+                });
+
+                if (!response.ok) {
+                    const payload = await response.json().catch(() => ({}));
+                    throw new Error(payload.message ?? `Upload failed at part ${index + 1} of ${total}.`);
+                }
+
+                setUploadProgress(Math.round(((index + 1) / total) * 100));
+            }
+
+            router.post('/superadmin/backups/upload/complete', {
+                upload_id: uploadId,
+                total,
+                original_name: uploadFile.name,
+                confirmation: uploadConfirmation,
+                restore_database: uploadDatabase,
+                restore_files: uploadFiles,
+            }, {
+                preserveScroll: true,
+                onFinish: () => setUploading(false),
+                onError: (errors) => {
+                    setUploading(false);
+                    setUploadError(Object.values(errors)[0] ?? 'The restore could not be started.');
+                },
+                onSuccess: () => {
+                    setUploadFile(null);
+                    setUploadConfirmation('');
+                    setUploadProgress(0);
+                },
+            });
+        } catch (error) {
+            setUploading(false);
+            setUploadError(error instanceof Error ? error.message : 'The upload failed.');
+        }
     };
 
     return (
@@ -199,8 +303,7 @@ export default function BackupsIndex({ backups }: Props) {
                                     </select>
                                     <p className="text-xs text-muted-foreground mt-1">
                                         Only backups created by this system and passing their integrity check can be
-                                        restored. To restore from an off-site copy, place the archive and its
-                                        <code className="mx-1">.sig</code> file in the backups directory on the server.
+                                        restored here. To restore a downloaded archive, upload it below.
                                     </p>
                                 </div>
 
@@ -248,6 +351,127 @@ export default function BackupsIndex({ backups }: Props) {
                     </Card>
                 </div>
 
+                {/* Upload & restore */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Upload a Downloaded Backup</CardTitle>
+                        <p className="text-sm text-muted-foreground">
+                            Restore a backup archive you downloaded earlier — for example after moving to a new server.
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={handleUploadRestore} className="space-y-4">
+                            <div>
+                                <Label htmlFor="backup-file" className="mb-2 block">Backup archive (.tar.gz)</Label>
+                                <label
+                                    htmlFor="backup-file"
+                                    className={cn(
+                                        'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors',
+                                        uploadFile
+                                            ? 'border-primary/50 bg-secondary/30'
+                                            : 'border-border hover:border-primary/40 hover:bg-muted/30',
+                                    )}
+                                >
+                                    <Upload className="h-7 w-7 text-primary" />
+                                    <span className="text-sm font-semibold">
+                                        {uploadFile ? uploadFile.name : 'Click to choose a backup file'}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {uploadFile
+                                            ? `${(uploadFile.size / (1024 * 1024)).toFixed(1)} MB — sent in ${Math.max(1, Math.ceil(uploadFile.size / CHUNK_SIZE))} parts`
+                                            : 'Only .tar.gz archives created by SimpleLawyer can be restored.'}
+                                    </span>
+                                    <input
+                                        id="backup-file"
+                                        type="file"
+                                        accept=".gz,.tar.gz,application/gzip"
+                                        className="sr-only"
+                                        disabled={uploading}
+                                        onChange={(e) => {
+                                            setUploadFile(e.target.files?.[0] ?? null);
+                                            setUploadError(null);
+                                        }}
+                                    />
+                                </label>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Large archives are uploaded in {chunkSizeMb} MB parts, so PHP upload limits do not block them.
+                                </p>
+                            </div>
+
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <Choice
+                                    id="upload-database"
+                                    checked={uploadDatabase}
+                                    onChange={setUploadDatabase}
+                                    disabled={uploading}
+                                    label="Database"
+                                    hint="Restores only if the archive contains it"
+                                />
+                                <Choice
+                                    id="upload-files"
+                                    checked={uploadFiles}
+                                    onChange={setUploadFiles}
+                                    disabled={uploading}
+                                    label="Documents"
+                                    hint="Restores only if the archive contains them"
+                                />
+                            </div>
+
+                            <div>
+                                <Label htmlFor="upload-confirmation">
+                                    Type <span className="font-mono font-bold">RESTORE</span> to confirm
+                                </Label>
+                                <Input
+                                    id="upload-confirmation"
+                                    value={uploadConfirmation}
+                                    onChange={(e) => setUploadConfirmation(e.target.value)}
+                                    placeholder="RESTORE"
+                                    autoComplete="off"
+                                    disabled={uploading}
+                                    className="mt-2 font-mono"
+                                />
+                            </div>
+
+                            <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3">
+                                <div className="flex">
+                                    <AlertCircle className="h-5 w-5 text-destructive mr-2 flex-shrink-0" />
+                                    <div>
+                                        <p className="text-sm font-medium text-destructive">This replaces the live system</p>
+                                        <p className="text-sm text-destructive/80">
+                                            The archive is checked before anything runs, but an uploaded backup is not
+                                            signed by this server. Only upload files you trust.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {uploading && (
+                                <div className="space-y-1">
+                                    <div className="flex justify-between text-xs text-muted-foreground">
+                                        <span>{uploadProgress >= 100 ? 'Restoring…' : 'Uploading parts…'}</span>
+                                        <span>{uploadProgress}%</span>
+                                    </div>
+                                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                                        <div
+                                            className="h-full rounded-full bg-primary transition-all"
+                                            style={{ width: `${uploadProgress}%` }}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
+
+                            <Button type="submit" disabled={uploading} variant="destructive" className="w-full">
+                                <Upload className="mr-2 h-4 w-4" />
+                                {uploading
+                                    ? (uploadProgress >= 100 ? 'Restoring…' : `Uploading… ${uploadProgress}%`)
+                                    : 'Upload & Restore'}
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+
                 {/* Backup List */}
                 <Card>
                     <CardHeader>
@@ -277,7 +501,20 @@ export default function BackupsIndex({ backups }: Props) {
                                     <TableBody>
                                         {backups.map((backup) => (
                                             <TableRow key={backup.filename} className="last:border-0">
-                                                <TableCell className="font-medium">{backup.filename}</TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                                                        <span>{backup.filename}</span>
+                                                        {backup.verified ? (
+                                                            <Badge variant="outline" className="border-success/40 text-success">
+                                                                Verified
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="outline" className="border-warning/40 text-warning">
+                                                                Uploaded · unverified
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
                                                 <TableCell className="hidden md:table-cell">
                                                     <Badge variant="secondary">{backup.size_formatted}</Badge>
                                                 </TableCell>

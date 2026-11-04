@@ -11,14 +11,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Matter extends Model
 {
     use BelongsToFirm, HasFactory, HasUuids, LogsActivity, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -106,8 +107,8 @@ class Matter extends Model
     protected function casts(): array
     {
         return [
-            'opened_at'     => 'datetime',
-            'closed_at'     => 'datetime',
+            'opened_at' => 'datetime',
+            'closed_at' => 'datetime',
             'custom_fields' => 'array',
         ];
     }
@@ -249,6 +250,7 @@ class Matter extends Model
      * nextHearing relation (index/show load it: zero queries there).
      */
     private ?CalendarEvent $nextHearingMemo = null;
+
     private bool $nextHearingMemoDone = false;
 
     public function resolveNextHearing(): ?CalendarEvent
@@ -278,6 +280,7 @@ class Matter extends Model
     {
         $receipts = (float) $this->trustEntries()->where('type', 'receipt')->sum('amount');
         $disbursements = (float) $this->trustEntries()->where('type', 'disbursement')->sum('amount');
+
         return $receipts - $disbursements;
     }
 
@@ -293,6 +296,7 @@ class Matter extends Model
             ->whereNull('completed_at')
             ->orderBy('due_date')
             ->first();
+
         return $task?->title;
     }
 
@@ -304,6 +308,7 @@ class Matter extends Model
             ->whereNotNull('due_date')
             ->orderBy('due_date')
             ->first();
+
         return $task?->due_date?->format('Y-m-d H:i:s');
     }
 
@@ -316,6 +321,7 @@ class Matter extends Model
         if ($clients->isEmpty()) {
             $clients = $this->contacts()->get()->map(fn ($c) => $c->full_name ?: $c->name);
         }
+
         return $clients->isEmpty() ? null : $clients->join(', ');
     }
 

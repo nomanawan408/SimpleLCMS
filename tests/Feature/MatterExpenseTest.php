@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Matter;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -192,7 +193,7 @@ class MatterExpenseTest extends TestCase
     public function test_expenses_follow_matter_assignment(): void
     {
         [$firm, $admin, $matter] = $this->matterAndAdmin();
-        $staff = \App\Models\User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $staff = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($staff, 'lawyer');
 
         // Unassigned: refused even though the route exists.

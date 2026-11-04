@@ -10,14 +10,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class Contact extends Model
 {
     use BelongsToFirm, HasFactory, HasUuids, LogsActivity, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -33,13 +34,13 @@ class Contact extends Model
     protected function casts(): array
     {
         return [
-            'address'                   => 'array',
-            'tags'                      => 'array',
+            'address' => 'array',
+            'tags' => 'array',
             'national_insurance_number' => 'encrypted',
-            'dob'                       => 'encrypted',
-            'gdpr_consent_at'           => 'datetime',
+            'dob' => 'encrypted',
+            'gdpr_consent_at' => 'datetime',
             'conflict_check_cleared_at' => 'datetime',
-            'marketing_consent'         => 'boolean',
+            'marketing_consent' => 'boolean',
         ];
     }
 

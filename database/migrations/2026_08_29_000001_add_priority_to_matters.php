@@ -32,11 +32,11 @@ return new class extends Migration
 
         // Expand status enum/check to include short aliases
         if (Schema::getConnection()->getDriverName() === 'pgsql') {
-            $list = "'" . implode("','", self::ALL_STATUSES) . "'";
+            $list = "'".implode("','", self::ALL_STATUSES)."'";
             DB::statement('ALTER TABLE matters DROP CONSTRAINT IF EXISTS matters_status_check');
             DB::statement("ALTER TABLE matters ADD CONSTRAINT matters_status_check CHECK (status IN ({$list}))");
         } else {
-            $list = "'" . implode("','", self::ALL_STATUSES) . "'";
+            $list = "'".implode("','", self::ALL_STATUSES)."'";
             DB::statement("ALTER TABLE matters MODIFY status ENUM({$list}) NOT NULL DEFAULT 'open'");
         }
     }
@@ -47,15 +47,15 @@ return new class extends Migration
             $table->dropColumn('priority');
         });
 
-        $old = ['open','pending_court_date','awaiting_client','awaiting_opponent','on_hold','closed','archived','actively_progressing','reviewing','being_worked'];
+        $old = ['open', 'pending_court_date', 'awaiting_client', 'awaiting_opponent', 'on_hold', 'closed', 'archived', 'actively_progressing', 'reviewing', 'being_worked'];
         if (Schema::getConnection()->getDriverName() === 'pgsql') {
             DB::statement("UPDATE matters SET status='open' WHERE status IN ('in_progress','in_review')");
-            $list = "'" . implode("','", $old) . "'";
+            $list = "'".implode("','", $old)."'";
             DB::statement('ALTER TABLE matters DROP CONSTRAINT IF EXISTS matters_status_check');
             DB::statement("ALTER TABLE matters ADD CONSTRAINT matters_status_check CHECK (status IN ({$list}))");
         } else {
             DB::statement("UPDATE matters SET status='open' WHERE status IN ('in_progress','in_review')");
-            $list = "'" . implode("','", $old) . "'";
+            $list = "'".implode("','", $old)."'";
             DB::statement("ALTER TABLE matters MODIFY status ENUM({$list}) NOT NULL DEFAULT 'open'");
         }
     }

@@ -13,22 +13,22 @@ use Spatie\Permission\Models\Role;
 class SyncUserRoles extends Command
 {
     private const ROLE_MAP = [
-        'super_admin'   => 'super_admin',
-        'admin'         => 'firm_admin',
+        'super_admin' => 'super_admin',
+        'admin' => 'firm_admin',
         'administrator' => 'firm_admin',
-        'firm_admin'    => 'firm_admin',
+        'firm_admin' => 'firm_admin',
         // Every legacy staff role collapses to lawyer; visibility then comes
         // from matter assignment, not the role name.
-        'staff'         => 'lawyer',
-        'manager'       => 'lawyer',
-        'solicitor'     => 'lawyer',
-        'barrister'     => 'lawyer',
-        'paralegal'     => 'lawyer',
-        'secretary'     => 'lawyer',
-        'clerk'         => 'lawyer',
-        'consultant'    => 'lawyer',
-        'accounts'      => 'lawyer',
-        'lawyer'        => 'lawyer',
+        'staff' => 'lawyer',
+        'manager' => 'lawyer',
+        'solicitor' => 'lawyer',
+        'barrister' => 'lawyer',
+        'paralegal' => 'lawyer',
+        'secretary' => 'lawyer',
+        'clerk' => 'lawyer',
+        'consultant' => 'lawyer',
+        'accounts' => 'lawyer',
+        'lawyer' => 'lawyer',
     ];
 
     public function handle(): int
@@ -41,9 +41,10 @@ class SyncUserRoles extends Command
             $legacyRole = $user->role;
             $spatieRoleName = self::ROLE_MAP[$legacyRole] ?? null;
 
-            if (!$spatieRoleName) {
+            if (! $spatieRoleName) {
                 $this->warn("User {$user->email} has unknown role '{$legacyRole}', skipping.");
                 $skipped++;
+
                 continue;
             }
 
@@ -58,8 +59,9 @@ class SyncUserRoles extends Command
                 ->orderByRaw('firm_id IS NULL')
                 ->first();
 
-            if (!$role) {
+            if (! $role) {
                 $this->error("Spatie role '{$spatieRoleName}' not found. Run the seeder first.");
+
                 return self::FAILURE;
             }
 
@@ -104,6 +106,7 @@ class SyncUserRoles extends Command
 
             if ($userRefs > 0 || $permRefs > 0) {
                 $this->warn("Kept '{$name}': still referenced ({$userRefs} users, {$permRefs} permissions). Re-run after syncing users.");
+
                 continue;
             }
 

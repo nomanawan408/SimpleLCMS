@@ -37,7 +37,7 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $solicitor = User::factory()->forFirm($firm)->create();
-        $matter    = Matter::factory()->forFirm($firm, $admin)->create();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
 
         TimeEntry::factory()->forMatter($matter)->forUser($admin)->create();
         TimeEntry::factory()->forMatter($matter)->forUser($solicitor)->create();
@@ -49,7 +49,7 @@ class TimeEntryTest extends TestCase
 
     public function test_solicitor_cannot_see_entries_from_other_firm(): void
     {
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         $matter2 = Matter::factory()->forFirm($firm2, $user2)->create();
         TimeEntry::factory()->forMatter($matter2)->forUser($user2)->create();
@@ -67,20 +67,20 @@ class TimeEntryTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $this->actingAsUser($user)->postJson('/time', [
-            'matter_id'        => $matter->id,
-            'date'             => now()->toDateString(),
+            'matter_id' => $matter->id,
+            'date' => now()->toDateString(),
             'duration_minutes' => 60,
-            'rate'             => 200.00,
-            'billable'         => true,
-            'activity_type'    => 'advising',
-            'description'      => 'Initial consultation',
+            'rate' => 200.00,
+            'billable' => true,
+            'activity_type' => 'advising',
+            'description' => 'Initial consultation',
         ])->assertOk()
-          ->assertJsonPath('entry.duration_minutes', 60);
+            ->assertJsonPath('entry.duration_minutes', 60);
 
         $this->assertDatabaseHas('time_entries', [
             'matter_id' => $matter->id,
-            'user_id'   => $user->id,
-            'amount'    => 200.00,
+            'user_id' => $user->id,
+            'amount' => 200.00,
         ]);
     }
 
@@ -90,34 +90,34 @@ class TimeEntryTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         $response = $this->actingAsUser($user)->postJson('/time', [
-            'matter_id'        => $matter->id,
-            'date'             => now()->toDateString(),
+            'matter_id' => $matter->id,
+            'date' => now()->toDateString(),
             'duration_minutes' => 90,
-            'rate'             => 300.00,
-            'billable'         => true,
-            'activity_type'    => 'advising',
+            'rate' => 300.00,
+            'billable' => true,
+            'activity_type' => 'advising',
         ]);
 
         $response->assertOk();
         $this->assertDatabaseHas('time_entries', [
             'matter_id' => $matter->id,
-            'amount'    => 450.00,
+            'amount' => 450.00,
         ]);
     }
 
     public function test_cannot_log_time_to_other_firms_matter(): void
     {
-        [$firm,  $user]  = $this->createFirmAndUser();
+        [$firm,  $user] = $this->createFirmAndUser();
         [$firm2, $user2] = $this->createFirmAndUser();
         $otherMatter = Matter::factory()->forFirm($firm2, $user2)->create();
 
         $this->actingAsUser($user)->postJson('/time', [
-            'matter_id'        => $otherMatter->id,
-            'date'             => now()->toDateString(),
+            'matter_id' => $otherMatter->id,
+            'date' => now()->toDateString(),
             'duration_minutes' => 60,
-            'rate'             => 200.00,
-            'billable'         => true,
-            'activity_type'    => 'advising',
+            'rate' => 200.00,
+            'billable' => true,
+            'activity_type' => 'advising',
         ])->assertStatus(422);
     }
 
@@ -127,21 +127,21 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndUser();
         $matter = Matter::factory()->forFirm($firm, $user)->create();
-        $entry  = TimeEntry::factory()->forMatter($matter)->forUser($user)->create([
+        $entry = TimeEntry::factory()->forMatter($matter)->forUser($user)->create([
             'duration_minutes' => 60,
-            'rate'             => 100.00,
-            'amount'           => 100.00,
+            'rate' => 100.00,
+            'amount' => 100.00,
         ]);
 
         $this->actingAsUser($user)->putJson("/time/{$entry->id}", [
             'duration_minutes' => 120,
-            'rate'             => 200.00,
+            'rate' => 200.00,
         ])->assertOk();
 
         $this->assertDatabaseHas('time_entries', [
-            'id'               => $entry->id,
+            'id' => $entry->id,
             'duration_minutes' => 120,
-            'amount'           => 400.00,
+            'amount' => 400.00,
         ]);
     }
 
@@ -149,7 +149,7 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndUser();
         $matter = Matter::factory()->forFirm($firm, $user)->create();
-        $entry  = TimeEntry::factory()->billed()->forMatter($matter)->forUser($user)->create();
+        $entry = TimeEntry::factory()->billed()->forMatter($matter)->forUser($user)->create();
 
         $this->actingAsUser($user)->putJson("/time/{$entry->id}", [
             'duration_minutes' => 120,
@@ -160,7 +160,7 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndUser();
         $matter = Matter::factory()->forFirm($firm, $user)->create();
-        $entry  = TimeEntry::factory()->locked()->forMatter($matter)->forUser($user)->create();
+        $entry = TimeEntry::factory()->locked()->forMatter($matter)->forUser($user)->create();
 
         $this->actingAsUser($user)->putJson("/time/{$entry->id}", [
             'duration_minutes' => 120,
@@ -173,7 +173,7 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $user)->create();
-        $entry  = TimeEntry::factory()->forMatter($matter)->forUser($user)->create();
+        $entry = TimeEntry::factory()->forMatter($matter)->forUser($user)->create();
 
         $this->actingAsUser($user)->deleteJson("/time/{$entry->id}")
             ->assertOk();
@@ -185,7 +185,7 @@ class TimeEntryTest extends TestCase
     {
         [$firm, $user] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $user)->create();
-        $entry  = TimeEntry::factory()->billed()->forMatter($matter)->forUser($user)->create();
+        $entry = TimeEntry::factory()->billed()->forMatter($matter)->forUser($user)->create();
 
         $this->actingAsUser($user)->deleteJson("/time/{$entry->id}")
             ->assertStatus(422);
@@ -201,11 +201,11 @@ class TimeEntryTest extends TestCase
         $this->actingAsUser($user)->postJson('/time/timer/start', [
             'matter_id' => $matter->id,
         ])->assertOk()
-          ->assertJsonPath('timer.matter_id', $matter->id);
+            ->assertJsonPath('timer.matter_id', $matter->id);
 
         $stop = $this->postJson('/time/timer/stop');
         $stop->assertOk()
-             ->assertJsonPath('matter_id', $matter->id);
+            ->assertJsonPath('matter_id', $matter->id);
     }
 
     public function test_stop_timer_without_active_timer_returns_404(): void
@@ -224,19 +224,18 @@ class TimeEntryTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $user)->create();
 
         TimeEntry::factory()->forMatter($matter)->forUser($user)->create([
-            'date'             => now()->toDateString(),
+            'date' => now()->toDateString(),
             'duration_minutes' => 60,
-            'rate'             => 200.00,
-            'amount'           => 200.00,
-            'billable'         => true,
-            'billed'           => false,
+            'rate' => 200.00,
+            'amount' => 200.00,
+            'billable' => true,
+            'billed' => false,
         ]);
 
         $this->actingAsUser($user)->get('/time')
             ->assertOk()
-            ->assertInertia(fn ($page) =>
-                $page->where('stats.unbilled_hours', 1)
-                     ->where('stats.unbilled_amount', 200)
+            ->assertInertia(fn ($page) => $page->where('stats.unbilled_hours', 1)
+                ->where('stats.unbilled_amount', 200)
             );
     }
 
@@ -249,8 +248,7 @@ class TimeEntryTest extends TestCase
 
         $this->actingAsUser($user)->get('/time')
             ->assertOk()
-            ->assertInertia(fn ($page) =>
-                $page->where('matters.0.id', $matter->id)
+            ->assertInertia(fn ($page) => $page->where('matters.0.id', $matter->id)
             );
     }
 

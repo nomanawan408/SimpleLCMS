@@ -5,10 +5,17 @@ namespace Tests\Feature;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Firm;
+use App\Models\Invoice;
 use App\Models\Matter;
+use App\Models\TimeEntry;
 use App\Models\User;
+use App\Support\BackupArchive;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use PragmaRX\Google2FA\Google2FA;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -53,7 +60,7 @@ class SecurityRegressionTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
 
-        $perm = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'view_matters', 'guard_name' => 'web']);
+        $perm = Permission::firstOrCreate(['name' => 'view_matters', 'guard_name' => 'web']);
         $admin->givePermissionTo($perm);
 
         $this->actingAsUser($admin)->post('/admin/roles', [
@@ -62,7 +69,7 @@ class SecurityRegressionTest extends TestCase
             'permissions' => ['view_matters'],
         ])->assertRedirect();
 
-        $role = \Spatie\Permission\Models\Role::where('name', 'Paralegal')->firstOrFail();
+        $role = Role::where('name', 'Paralegal')->firstOrFail();
         $this->assertSame($firm->id, $role->firm_id);
         $this->assertFalse((bool) $role->is_system);
         $this->assertTrue($role->hasPermissionTo('view_matters'));
@@ -73,7 +80,7 @@ class SecurityRegressionTest extends TestCase
             'role' => 'Paralegal',
         ])->assertRedirect();
 
-        $user = \App\Models\User::where('email', 'para@example.com')->firstOrFail();
+        $user = User::where('email', 'para@example.com')->firstOrFail();
         $this->assertTrue($user->hasRole('Paralegal'));
         $this->assertSame('Paralegal', $user->role);
 
@@ -92,7 +99,7 @@ class SecurityRegressionTest extends TestCase
         [$firmA, $adminA] = $this->createFirmAndAdmin();
         [$firmB, $adminB] = $this->createFirmAndAdmin();
 
-        $sharedLawyer = \Spatie\Permission\Models\Role::where('name', 'lawyer')
+        $sharedLawyer = Role::where('name', 'lawyer')
             ->whereNull('firm_id')->firstOrFail();
 
         // Shared template row: fail closed without confirming it exists.
@@ -103,7 +110,7 @@ class SecurityRegressionTest extends TestCase
             ->assertForbidden();
 
         // Another firm's custom role: fail closed without confirming it exists.
-        $foreign = \Spatie\Permission\Models\Role::create([
+        $foreign = Role::create([
             'name' => 'Foreign', 'guard_name' => 'web', 'firm_id' => $firmB->id,
         ]);
         $this->actingAsUser($adminA)
@@ -139,11 +146,11 @@ class SecurityRegressionTest extends TestCase
     public function test_firm_admin_can_adjust_firm_lawyer_permissions(): void
     {
         [$firmX, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
-        $firmLawyer = \Spatie\Permission\Models\Role::where('name', 'lawyer')
+        $firmLawyer = Role::where('name', 'lawyer')
             ->where('firm_id', $firmX->id)->firstOrFail();
 
         // Baseline: the default set lets a lawyer open matters.
-        $contact = \App\Models\Contact::factory()->forFirm($firmX)->create();
+        $contact = Contact::factory()->forFirm($firmX)->create();
         $this->actingAsUser($lawyer)->post('/matters', [
             'name' => 'M1', 'practice_area' => 'litigation', 'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id, 'contact_ids' => [$contact->id],
@@ -154,7 +161,7 @@ class SecurityRegressionTest extends TestCase
             $firmLawyer->permissions->pluck('name')->all(), ['create_matters']
         ));
 
-        $adminOfFirm = \App\Models\User::factory()->forFirm($firmX)->firmAdmin()->create();
+        $adminOfFirm = User::factory()->forFirm($firmX)->firmAdmin()->create();
         $adminOfFirm->assignRole('firm_admin');
         $this->actingAsUser($adminOfFirm)->put("/admin/roles/{$firmLawyer->id}", [
             'name' => 'lawyer', 'permissions' => $trimmed,
@@ -180,9 +187,9 @@ class SecurityRegressionTest extends TestCase
     {
         [$firm, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
         [$firmA, $adminA] = $this->createFirmAndAdmin();
-        $admin = \App\Models\User::factory()->forFirm($firm)->firmAdmin()->create();
+        $admin = User::factory()->forFirm($firm)->firmAdmin()->create();
         $admin->assignRole('firm_admin');
-        $firmLawyer = \Spatie\Permission\Models\Role::where('name', 'lawyer')
+        $firmLawyer = Role::where('name', 'lawyer')
             ->where('firm_id', $firm->id)->firstOrFail();
 
         $this->actingAsUser($admin)->put("/admin/roles/{$firmLawyer->id}", [
@@ -193,7 +200,7 @@ class SecurityRegressionTest extends TestCase
         $this->actingAsUser($admin)->delete("/admin/roles/{$firmLawyer->id}")
             ->assertSessionHasErrors('name');
         $this->assertNotNull(
-            \Spatie\Permission\Models\Role::where('name', 'lawyer')->where('firm_id', $firm->id)->first()
+            Role::where('name', 'lawyer')->where('firm_id', $firm->id)->first()
         );
     }
 
@@ -202,9 +209,9 @@ class SecurityRegressionTest extends TestCase
     {
         [$firmA, $adminA] = $this->createFirmAndAdmin();
         [$firmB, $adminB] = $this->createFirmAndAdmin();
-        $rowA = \Spatie\Permission\Models\Role::where('name', 'lawyer')->where('firm_id', $firmA->id)->firstOrFail();
-        $rowB = \Spatie\Permission\Models\Role::where('name', 'lawyer')->where('firm_id', $firmB->id)->firstOrFail();
-        $template = \Spatie\Permission\Models\Role::where('name', 'lawyer')->whereNull('firm_id')->firstOrFail();
+        $rowA = Role::where('name', 'lawyer')->where('firm_id', $firmA->id)->firstOrFail();
+        $rowB = Role::where('name', 'lawyer')->where('firm_id', $firmB->id)->firstOrFail();
+        $template = Role::where('name', 'lawyer')->whereNull('firm_id')->firstOrFail();
 
         $this->actingAsUser($adminA)->put("/admin/roles/{$rowA->id}", [
             'name' => 'lawyer', 'permissions' => ['view_matters'],
@@ -226,7 +233,7 @@ class SecurityRegressionTest extends TestCase
         [$firmA, $adminA] = $this->createFirmAndAdmin();
         [$firmB, $adminB] = $this->createFirmAndAdmin();
 
-        $foreign = \Spatie\Permission\Models\Role::create([
+        $foreign = Role::create([
             'name' => 'Paralegal', 'guard_name' => 'web', 'firm_id' => $firmB->id,
         ]);
 
@@ -311,7 +318,7 @@ class SecurityRegressionTest extends TestCase
     /** SL-06: an accepted code cannot be replayed inside its window */
     public function test_totp_code_cannot_be_replayed(): void
     {
-        $google2fa = app(\PragmaRX\Google2FA\Google2FA::class);
+        $google2fa = app(Google2FA::class);
         $secret = $google2fa->generateSecretKey();
 
         [$firm, $user] = $this->createFirmAndUser([
@@ -413,7 +420,7 @@ class SecurityRegressionTest extends TestCase
             'mime_type' => 'application/pdf', 'size_bytes' => 1, 'version' => 1,
         ]);
 
-        \Illuminate\Support\Facades\Storage::disk('local')->put($doc->s3_key, '%PDF-1.4');
+        Storage::disk('local')->put($doc->s3_key, '%PDF-1.4');
 
         $view = $this->actingAsUser($admin)->get("/documents/{$doc->id}/view");
         $disposition = (string) $view->headers->get('Content-Disposition');
@@ -570,7 +577,7 @@ class SecurityRegressionTest extends TestCase
         $superAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $superAdmin->assignRole('super_admin');
 
-        $dir = \App\Support\BackupArchive::directory();
+        $dir = BackupArchive::directory();
         if (! is_dir($dir)) {
             mkdir($dir, 0700, true);
         }
@@ -617,7 +624,7 @@ class SecurityRegressionTest extends TestCase
     /** SL-07: a signed archive produced by this system does verify */
     public function test_signed_archives_verify_and_tampering_is_detected(): void
     {
-        $dir = \App\Support\BackupArchive::directory();
+        $dir = BackupArchive::directory();
         if (! is_dir($dir)) {
             mkdir($dir, 0700, true);
         }
@@ -626,11 +633,11 @@ class SecurityRegressionTest extends TestCase
         file_put_contents($path, 'archive contents');
 
         try {
-            \App\Support\BackupArchive::sign($path);
-            $this->assertTrue(\App\Support\BackupArchive::verify($path));
+            BackupArchive::sign($path);
+            $this->assertTrue(BackupArchive::verify($path));
 
             file_put_contents($path, 'archive contents, modified');
-            $this->assertFalse(\App\Support\BackupArchive::verify($path));
+            $this->assertFalse(BackupArchive::verify($path));
         } finally {
             @unlink($path);
             @unlink($path.'.sig');
@@ -694,14 +701,14 @@ class SecurityRegressionTest extends TestCase
     /** SL-14: invoices cannot be emailed to an arbitrary address */
     public function test_invoice_cannot_be_emailed_to_an_unrelated_address(): void
     {
-        \Illuminate\Support\Facades\Mail::fake();
+        Mail::fake();
 
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->create(['firm_id' => $firm->id]);
         $client = Contact::factory()->create(['firm_id' => $firm->id, 'email' => 'client@example.com']);
         $matter->contacts()->attach($client->id, ['role' => 'client']);
 
-        $invoice = \App\Models\Invoice::factory()->create([
+        $invoice = Invoice::factory()->create([
             'firm_id' => $firm->id, 'matter_id' => $matter->id,
         ]);
 
@@ -709,7 +716,7 @@ class SecurityRegressionTest extends TestCase
             ->post("/billing/{$invoice->id}/send-email", ['recipient_email' => 'attacker@evil.example'])
             ->assertSessionHasErrors('recipient_email');
 
-        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        Mail::assertNothingSent();
 
         // The matter's own client contact is still fine.
         $this->actingAsUser($admin)
@@ -778,7 +785,7 @@ class SecurityRegressionTest extends TestCase
         $this->postJson('/time/checkin', ['matter_id' => $other->id])->assertStatus(404);
         $this->postJson('/time/timer/start', ['matter_id' => $other->id])->assertStatus(404);
         $this->assertDatabaseMissing('time_sessions', ['user_id' => $staff->id, 'matter_id' => $other->id]);
-        $this->assertSame(1, \App\Models\TimeEntry::where('user_id', $staff->id)->count());
+        $this->assertSame(1, TimeEntry::where('user_id', $staff->id)->count());
     }
 
     /** SL-27: the gate must not block legitimate time tracking */
@@ -829,7 +836,7 @@ class SecurityRegressionTest extends TestCase
         [$firmA, $adminA] = $this->createFirmAndAdmin();
         [$firmB, $adminB] = $this->createFirmAndAdmin();
         $foreignMatter = Matter::factory()->forFirm($firmB, $adminB)->create();
-        $foreignInvoice = \App\Models\Invoice::factory()->forFirm($firmB)->create(['status' => 'sent']);
+        $foreignInvoice = Invoice::factory()->forFirm($firmB)->create(['status' => 'sent']);
 
         $this->actingAsUser($adminA)
             ->postJson('/time/checkin', ['matter_id' => $foreignMatter->id])

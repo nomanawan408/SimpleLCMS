@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Removes decorative permissions: vocabulary names no gate checks.
@@ -27,7 +28,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         DB::transaction(function () {
             $ids = Permission::whereIn('name', self::DECORATIVE)->pluck('id');
@@ -39,10 +40,10 @@ return new class extends Migration
 
         $leftover = Permission::whereIn('name', self::DECORATIVE)->count();
         if ($leftover > 0) {
-            throw new \RuntimeException("Decorative permission cleanup failed: {$leftover} rows remain.");
+            throw new RuntimeException("Decorative permission cleanup failed: {$leftover} rows remain.");
         }
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     public function down(): void

@@ -9,11 +9,16 @@ use App\Models\Contact;
 use App\Models\Matter;
 use App\Models\TablePreference;
 use App\Models\Task;
+use App\Models\TimeSession;
 use App\Models\User;
+use App\Services\Accounting\LedgerService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -72,7 +77,7 @@ class MatterController extends Controller
         if ($request->filled('search')) {
             $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', "%{$request->search}%")
-                  ->orWhere('matter_number', 'like', "%{$request->search}%");
+                    ->orWhere('matter_number', 'like', "%{$request->search}%");
             });
         }
 
@@ -87,15 +92,15 @@ class MatterController extends Controller
         // Tab counts respect every other filter, just not the category itself.
         // State buckets power the KPI cards; all inherit the visibility scope.
         $counts = [
-            'all'    => (clone $query)->count(),
-            'open'   => (clone $query)->open()->count(),
+            'all' => (clone $query)->count(),
+            'open' => (clone $query)->open()->count(),
             'closed' => (clone $query)->closed()->count(),
         ];
         $buckets = [
-            'opened'      => (clone $query)->whereIn('status', Matter::OPENED_STATUSES)->count(),
+            'opened' => (clone $query)->whereIn('status', Matter::OPENED_STATUSES)->count(),
             'in_progress' => (clone $query)->whereIn('status', Matter::PROGRESS_STATUSES)->count(),
-            'on_hold'     => (clone $query)->where('status', 'on_hold')->count(),
-            'closed'      => (clone $query)->closed()->count(),
+            'on_hold' => (clone $query)->where('status', 'on_hold')->count(),
+            'closed' => (clone $query)->closed()->count(),
         ];
 
         if ($category === 'open') {
@@ -196,14 +201,14 @@ class MatterController extends Controller
             abort_if($others !== [], 403, 'Only a firm admin can assign other users when opening a matter.');
         }
 
-        $firm   = $request->user()->firm;
+        $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
         $matter = Matter::create([
             ...$request->validated(),
-            'firm_id'       => $request->user()->firm_id,
+            'firm_id' => $request->user()->firm_id,
             'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
-            'opened_at'     => now(),
+            'opened_at' => now(),
         ]);
 
         // The responsible user is always assigned: a matter must never be
@@ -273,21 +278,21 @@ class MatterController extends Controller
             ]);
         }
 
-        $timerKey = 'active_timer_' . $request->user()->id;
+        $timerKey = 'active_timer_'.$request->user()->id;
         $activeTimer = session($timerKey);
-        if (!$activeTimer) {
-            $dbSession = \App\Models\TimeSession::where('user_id', $request->user()->id)->first();
+        if (! $activeTimer) {
+            $dbSession = TimeSession::where('user_id', $request->user()->id)->first();
             if ($dbSession) {
                 $activeTimer = [
-                    'matter_id'            => $dbSession->matter_id,
-                    'matter_name'          => $dbSession->matter_name,
-                    'matter_number'        => $dbSession->matter_number,
-                    'started_at'           => $dbSession->started_at->toIso8601String(),
-                    'activity_type'        => $dbSession->activity_type,
-                    'description'          => $dbSession->description ?? '',
-                    'paused_at'            => $dbSession->paused_at?->toIso8601String(),
+                    'matter_id' => $dbSession->matter_id,
+                    'matter_name' => $dbSession->matter_name,
+                    'matter_number' => $dbSession->matter_number,
+                    'started_at' => $dbSession->started_at->toIso8601String(),
+                    'activity_type' => $dbSession->activity_type,
+                    'description' => $dbSession->description ?? '',
+                    'paused_at' => $dbSession->paused_at?->toIso8601String(),
                     'total_paused_seconds' => (int) $dbSession->total_paused_seconds,
-                    'rate'                 => (float) $dbSession->rate,
+                    'rate' => (float) $dbSession->rate,
                 ];
                 session([$timerKey => $activeTimer]);
             }
@@ -297,7 +302,7 @@ class MatterController extends Controller
         // view the ledger. Two aggregate sums — no postings payload here.
         $ledgerBalances = null;
         if ($request->user()->canViewFinances()) {
-            $svc = new \App\Services\Accounting\LedgerService($matter->firm_id, $request->user()->id);
+            $svc = new LedgerService($matter->firm_id, $request->user()->id);
             $ledgerBalances = [
                 'client' => $svc->clientBalance($matter->id),
                 'office' => $svc->officeBalance($matter->id),
@@ -306,7 +311,7 @@ class MatterController extends Controller
 
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
-            'users'  => User::where('firm_id', $matter->firm_id)
+            'users' => User::where('firm_id', $matter->firm_id)
                 ->where('is_active', true)
                 ->get(['id', 'full_name']),
             'viewFinancial' => $viewFinancial,
@@ -481,8 +486,8 @@ class MatterController extends Controller
         $this->authorize('update', $matter);
 
         $validated = $request->validate([
-            'hearing_date'     => ['nullable', 'date'],
-            'hearing_time'     => ['nullable', 'date_format:H:i'],
+            'hearing_date' => ['nullable', 'date'],
+            'hearing_time' => ['nullable', 'date_format:H:i'],
             'hearing_end_date' => ['nullable', 'date'],
             'hearing_end_time' => ['nullable', 'date_format:H:i'],
         ]);
@@ -502,13 +507,13 @@ class MatterController extends Controller
                 $existing->update(['start_at' => $start, 'end_at' => $end]);
             } else {
                 CalendarEvent::create([
-                    'firm_id'       => $matter->firm_id,
-                    'matter_id'     => $matter->id,
+                    'firm_id' => $matter->firm_id,
+                    'matter_id' => $matter->id,
                     'created_by_id' => $request->user()->id,
-                    'title'         => 'Court Hearing — ' . $matter->name,
-                    'type'          => 'court_date',
-                    'start_at'      => $start,
-                    'end_at'        => $end,
+                    'title' => 'Court Hearing — '.$matter->name,
+                    'type' => 'court_date',
+                    'start_at' => $start,
+                    'end_at' => $end,
                     'is_court_date' => true,
                 ]);
             }
@@ -543,7 +548,7 @@ class MatterController extends Controller
      * End defaults to one hour after start; an end before the start is a
      * validation error, not a silent swap.
      *
-     * @return array{0: \Carbon\Carbon, 1: \Carbon\Carbon}
+     * @return array{0: Carbon, 1: Carbon}
      */
     private function resolveHearingRange(array $validated): array
     {
@@ -553,7 +558,7 @@ class MatterController extends Controller
         }
         $time ??= '10:00';
 
-        $start = \Carbon\Carbon::parse(substr((string) $validated['hearing_date'], 0, 10) . ' ' . $time);
+        $start = Carbon::parse(substr((string) $validated['hearing_date'], 0, 10).' '.$time);
 
         $end = (clone $start)->addHour();
         if (! empty($validated['hearing_end_date'])) {
@@ -561,11 +566,11 @@ class MatterController extends Controller
             if ($endTime === null && preg_match('/(\d{1,2}):(\d{2})/', (string) $validated['hearing_end_date'], $m)) {
                 $endTime = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
             }
-            $end = \Carbon\Carbon::parse(substr((string) $validated['hearing_end_date'], 0, 10) . ' ' . ($endTime ?? $time));
+            $end = Carbon::parse(substr((string) $validated['hearing_end_date'], 0, 10).' '.($endTime ?? $time));
         }
 
         if ($end->lt($start)) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'hearing_end_date' => 'The hearing end must be after the start.',
             ]);
         }
@@ -583,22 +588,22 @@ class MatterController extends Controller
         $this->authorize('update', $matter);
 
         $validated = $request->validate([
-            'hearing_date'       => ['required', 'date'],
-            'hearing_time'       => ['nullable', 'date_format:H:i'],
-            'hearing_end_date'   => ['nullable', 'date'],
-            'hearing_end_time'   => ['nullable', 'date_format:H:i'],
+            'hearing_date' => ['required', 'date'],
+            'hearing_time' => ['nullable', 'date_format:H:i'],
+            'hearing_end_date' => ['nullable', 'date'],
+            'hearing_end_time' => ['nullable', 'date_format:H:i'],
         ]);
 
         [$start, $end] = $this->resolveHearingRange($validated);
 
         CalendarEvent::create([
-            'firm_id'       => $matter->firm_id,
-            'matter_id'     => $matter->id,
+            'firm_id' => $matter->firm_id,
+            'matter_id' => $matter->id,
             'created_by_id' => $request->user()->id,
-            'title'         => 'Court Hearing — ' . $matter->name,
-            'type'          => 'court_date',
-            'start_at'      => $start,
-            'end_at'        => $end,
+            'title' => 'Court Hearing — '.$matter->name,
+            'type' => 'court_date',
+            'start_at' => $start,
+            'end_at' => $end,
             'is_court_date' => true,
         ]);
 
@@ -629,7 +634,7 @@ class MatterController extends Controller
         $this->authorize('update', $matter);
 
         $validated = $request->validate([
-            'deadline'      => ['nullable', 'date'],
+            'deadline' => ['nullable', 'date'],
             'deadline_time' => ['nullable', 'date_format:H:i'],
         ]);
 
@@ -645,7 +650,7 @@ class MatterController extends Controller
                 $time = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
             }
             $time ??= '16:00';
-            $dueAt = \Carbon\Carbon::parse(substr((string) $date, 0, 10) . ' ' . $time);
+            $dueAt = Carbon::parse(substr((string) $date, 0, 10).' '.$time);
         }
 
         // Find the task that currently represents the deadline (earliest non-null due_date)
@@ -669,13 +674,13 @@ class MatterController extends Controller
                 $firstTask->update(['due_date' => $dueAt]);
             } else {
                 Task::create([
-                    'firm_id'       => $matter->firm_id,
-                    'matter_id'     => $matter->id,
+                    'firm_id' => $matter->firm_id,
+                    'matter_id' => $matter->id,
                     'created_by_id' => $request->user()->id,
-                    'title'         => 'Deadline — ' . $matter->name,
-                    'priority'      => 'high',
-                    'status'        => 'todo',
-                    'due_date'      => $dueAt,
+                    'title' => 'Deadline — '.$matter->name,
+                    'priority' => 'high',
+                    'status' => 'todo',
+                    'due_date' => $dueAt,
                 ]);
             }
         }
@@ -750,6 +755,13 @@ class MatterController extends Controller
         // Never-null columns sort directly. Nullable ones first order by
         // emptiness (IS NULL yields false/true on both PostgreSQL and MySQL,
         // so empties sink whichever way the column points) and then by value.
+        //
+        // MySQL's native ENUM orders by declaration index rather than
+        // alphabetically, so `status` would come back open → on_hold →
+        // closed (its definition order) while PostgreSQL -- which stores
+        // enum() as a plain varchar -- gives closed → on_hold → open. Cast
+        // to CHAR so both drivers compare the text. All four columns here
+        // are text, so the cast is a no-op for the one that is not an ENUM.
         $direct = [
             'matter' => 'matters.name',
             'practice_area' => 'matters.practice_area',
@@ -757,7 +769,13 @@ class MatterController extends Controller
             'fee_type' => 'matters.fee_arrangement',
         ];
         if (is_string($sortBy) && isset($direct[$sortBy])) {
-            $query->orderBy($direct[$sortBy], $sortDir);
+            $column = $direct[$sortBy];
+
+            if ($query->getConnection()->getDriverName() === 'mysql') {
+                $query->orderByRaw("CAST({$column} AS CHAR) {$sortDir}");
+            } else {
+                $query->orderBy($column, $sortDir);
+            }
 
             return true;
         }
@@ -786,7 +804,7 @@ class MatterController extends Controller
             $sub = "(SELECT full_name FROM users WHERE users.id = {$userName[$sortBy]})";
             $query->orderByRaw("({$sub}) IS NULL ASC")
                 ->orderBy(
-                    \Illuminate\Support\Facades\DB::raw($sub),
+                    DB::raw($sub),
                     $sortDir
                 );
 
@@ -801,8 +819,8 @@ class MatterController extends Controller
                 );
 
                 return true;
-            // Same earliest-open-deadline expression as the default order,
-            // pointed either way; matters without one always sink.
+                // Same earliest-open-deadline expression as the default order,
+                // pointed either way; matters without one always sink.
             case 'deadline':
                 $fallback = $sortDir === 'desc' ? '1000-01-01 00:00:00' : '9999-12-31 23:59:59';
                 $query->orderByRaw(
@@ -811,7 +829,7 @@ class MatterController extends Controller
                 );
 
                 return true;
-            // Earliest upcoming court date; matters without one always sink.
+                // Earliest upcoming court date; matters without one always sink.
             case 'hearing_date':
                 $fallback = $sortDir === 'desc' ? '1000-01-01 00:00:00' : '9999-12-31 23:59:59';
                 $query->orderByRaw(
@@ -827,8 +845,8 @@ class MatterController extends Controller
                 $query->orderBy('open_tasks_count', $sortDir);
 
                 return true;
-            // Dashboard "Recent matters" view: mirrors the dashboard widget
-            // (latest created first). Newest always on top.
+                // Dashboard "Recent matters" view: mirrors the dashboard widget
+                // (latest created first). Newest always on top.
             case 'recent':
                 $query->orderBy('matters.created_at', 'desc');
 
@@ -842,7 +860,7 @@ class MatterController extends Controller
     {
         // Year + 4 random digits (not month/day): e.g. 20264821-SK-01002.
         // Uniqueness still comes from the firm-global serial + retry loop below.
-        $datePart = now()->format('Y') . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        $datePart = now()->format('Y').str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
 
         $initials = 'XX';
         if ($contactId) {
@@ -853,13 +871,13 @@ class MatterController extends Controller
                     $contact->last_name,
                 ]);
                 if (count($parts) >= 2) {
-                    $initials = strtoupper(mb_substr($parts[0], 0, 1) . mb_substr($parts[1], 0, 1));
+                    $initials = strtoupper(mb_substr($parts[0], 0, 1).mb_substr($parts[1], 0, 1));
                 } elseif (count($parts) === 1) {
                     $initials = strtoupper(mb_substr($parts[0], 0, 2));
                 } else {
                     $nameParts = array_filter(explode(' ', trim($contact->name ?? '')));
                     if (count($nameParts) >= 2) {
-                        $initials = strtoupper(mb_substr($nameParts[0], 0, 1) . mb_substr($nameParts[1], 0, 1));
+                        $initials = strtoupper(mb_substr($nameParts[0], 0, 1).mb_substr($nameParts[1], 0, 1));
                     } elseif (count($nameParts) === 1) {
                         $initials = strtoupper(mb_substr($nameParts[0], 0, 2));
                     }
@@ -883,10 +901,10 @@ class MatterController extends Controller
 
         $serial = max(1000, ($maxSuffix ?? 999) + 1);
 
-        $candidate = $prefix . '-' . str_pad($serial, 5, '0', STR_PAD_LEFT);
+        $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
         while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
             $serial++;
-            $candidate = $prefix . '-' . str_pad($serial, 5, '0', STR_PAD_LEFT);
+            $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
         }
 
         return $candidate;

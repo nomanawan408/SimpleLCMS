@@ -12,7 +12,7 @@ concurrency:
 
 env:
   PHP_VERSION: '8.4'
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
 
 permissions:
   contents: read
@@ -61,6 +61,9 @@ jobs:
 
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Code style (Pint)
+        run: vendor/bin/pint --test
 
       - name: Cache node_modules
         uses: actions/cache@v4
@@ -117,7 +120,27 @@ jobs:
     environment: production
 
     steps:
-      - name: Deploy via SSH (passphrase-less key, npm build + migrate on host)
+      # Assets are built once in CI (the `ci` job) and shipped as an artifact,
+      # so the production host never needs Node and never rebuilds from
+      # whatever state it happens to be in.
+      - name: Download CI-built assets
+        uses: actions/download-artifact@v4
+        with:
+          name: build-assets
+          path: build-assets
+
+      - name: Transfer assets to production host
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          source: build-assets/*
+          target: ${{ secrets.HOSTINGER_PATH }}/public/build
+          overwrite: true
+
+      - name: Deploy via SSH (composer + migrate on host)
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.HOSTINGER_HOST }}
@@ -131,18 +154,12 @@ jobs:
 
             echo "→ PHP version (must be 8.4):"
             /opt/alt/php84/usr/bin/php -v
-            echo "→ Node version:"
-            node -v || echo "Node not found — build will be skipped (use CI artifact if needed)"
             echo "→ Git pull:"
             git fetch origin main
             git reset --hard origin/main
 
             echo "→ Composer install (production) with PHP 8.4:"
             /opt/alt/php84/usr/bin/php /usr/local/bin/composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction || composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
-
-            echo "→ NPM build on host (as you ran: npm ci && npm run build):"
-            npm ci --prefer-offline --no-audit
-            npm run build
 
             echo "→ Storage link:"
             /opt/alt/php84/usr/bin/php artisan storage:link || true

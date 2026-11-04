@@ -2,17 +2,17 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements MustVerifyEmail
@@ -20,6 +20,7 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasFactory, HasRoles, HasUuids, LogsActivity, Notifiable, SoftDeletes;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -57,15 +58,15 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
-            'last_login_at'     => 'datetime',
-            'locked_until'      => 'datetime',
-            'password'          => 'hashed',
-            'totp_secret'       => 'encrypted',
+            'last_login_at' => 'datetime',
+            'locked_until' => 'datetime',
+            'password' => 'hashed',
+            'totp_secret' => 'encrypted',
             'totp_recovery_codes' => 'array',
-            'totp_enabled'      => 'boolean',
-            'is_active'         => 'boolean',
-            'rate_per_hour'     => 'decimal:2',
-            'preferences'       => 'array',
+            'totp_enabled' => 'boolean',
+            'is_active' => 'boolean',
+            'rate_per_hour' => 'decimal:2',
+            'preferences' => 'array',
         ];
     }
 

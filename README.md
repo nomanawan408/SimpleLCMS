@@ -1,58 +1,108 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# simpleLawyer
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Multi-tenant **law firm / case management** system: matters, clients, time tracking,
+invoicing, trust accounting, documents, tasks and reporting — with firm-level data
+isolation and role-based access.
 
-## About Laravel
+A Laravel monolith with an Inertia + React SPA. There is no separate API; every page
+is server-rendered through Inertia.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+| Layer | Choice |
+| --- | --- |
+| Backend | Laravel `^13.0`, PHP `^8.4` |
+| Frontend | React 18, Inertia 2, TypeScript (strict), Tailwind 3.4, Radix/shadcn |
+| Build | Vite 5, `laravel-vite-plugin` |
+| Database | **MySQL 8** (MariaDB works for local dev) |
+| Auth | Email/password + TOTP two-factor (`pragmarx/google2fa`), Sanctum |
+| Permissions | Spatie `laravel-permission` (per-firm role rows) |
+| PDF | `barryvdh/laravel-dompdf` |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+> The requirements documents (`software requirments.md`, `tech req.md`) describe a
+> PostgreSQL target with Row-Level Security. **The running application is MySQL** and
+> tenant isolation is enforced in application code via the `BelongsToFirm` global
+> scope. Migrations keep their `pgsql` branches for a future move.
 
-## Learning Laravel
+## Requirements
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- PHP 8.4 with `pdo_mysql`, `mbstring`, `xml`, `bcmath`, `curl`, `zip`, `gd`
+- Composer 2
+- Node 22 (Node 20 is EOL)
+- MySQL 8 or MariaDB 10.11+
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Setup
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer setup     # composer install + .env + key + migrate + npm install + npm run build
+composer dev       # serve + queue:listen + pail + vite (all four, needs concurrently)
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Database (one set of credentials everywhere)
 
-## Contributing
+Local, CI and `phpunit.xml` all use the same database so `composer test` works
+out of the box. Create the databases and user once:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```sql
+CREATE DATABASE simplelaw CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE simplelaw_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'simplelaw'@'localhost' IDENTIFIED BY 'simplelaw_pass';
+GRANT ALL PRIVILEGES ON simplelaw.*     TO 'simplelaw'@'localhost';
+GRANT ALL PRIVILEGES ON simplelaw_test.* TO 'simplelaw'@'localhost';
+FLUSH PRIVILEGES;
+```
 
-## Code of Conduct
+`.env.example` already points at these, so `composer setup` picks them up.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Testing
 
-## Security Vulnerabilities
+```bash
+composer test                            # config:clear + php artisan test
+php artisan test --filter=InvoiceTest    # one file
+php artisan test --filter=SecurityRegressionTest
+php artisan test --parallel              # what CI runs
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+`tests/Feature/SecurityRegressionTest.php` is the real security coverage
+(SL-01 → SL-26): tenant isolation, permission gates, 2FA, rate limiting, mass assignment.
 
-## License
+## Code style
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+vendor/bin/pint --test   # check (also enforced in CI)
+vendor/bin/pint          # fix
+```
+
+## Architecture notes
+
+- **Tenancy:** every tenant model uses `App\Models\Concerns\BelongsToFirm`, which adds a
+  global `firm_id` scope and stamps `firm_id` on create. `TenantContext` is populated by
+  the `set.tenant` middleware. Reads/writes outside the current firm fail closed.
+- **Roles:** only `super_admin` (platform), `firm_admin` (whole firm) and `staff`
+  (assigned matters only). The only permissions are `view_finances` / `manage_finances`.
+- **Money is recalculated server-side** in `InvoiceController` / `TimeController`;
+  client-sent line totals are never trusted. Locked or billed time entries are immutable.
+- **Invoices, payments and trust entries are append-only.**
+- **Scheduled work** (`routes/console.php`) needs a cron entry on the server:
+  `* * * * * php /path/to/artisan schedule:run`
+
+## CI / deploy
+
+`.github/workflows/ci-cd.yml` runs on pushes to `main` and `v2` and on PRs to `main`.
+
+1. **ci** — Pint, `npm run build`, migrate + test against a MySQL 8 service container,
+   then uploads `public/build` as the `build-assets` artifact.
+2. **deploy** (push to `main` only) — downloads that artifact and SCPs it to the host,
+   then SSHes in for `git reset --hard`, `composer install --no-dev`, `artisan migrate`,
+   cache rebuild and a health check.
+
+Production assets are therefore **built once in CI**; the host never runs `npm`.
+
+## Useful commands
+
+```bash
+composer setup / composer dev / composer test
+npm run build | npm run dev | npm run typecheck | npm run lint
+php artisan migrate:fresh --seed     # reset local DB
+php artisan test --parallel
+```

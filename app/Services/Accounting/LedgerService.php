@@ -80,7 +80,7 @@ class LedgerService
     // ── Workflows ───────────────────────────────────────────────
 
     /**
-     * @param array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string} $data
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string}  $data
      */
     public function recordClientReceipt(array $data): FinancialTransaction
     {
@@ -103,7 +103,7 @@ class LedgerService
     }
 
     /**
-     * @param array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string} $data
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string}  $data
      *
      * @throws SraComplianceException (SRA Rule 5.3)
      */
@@ -132,7 +132,7 @@ class LedgerService
      * in Billing (invoices); this moves the cash and records the application.
      * Reference (invoice/bill number) is mandatory.
      *
-     * @param array{matter_id:string, transaction_date:string, narrative:string, reference:string, amount:string} $data
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference:string, amount:string}  $data
      *
      * @throws SraComplianceException (SRA Rule 5.3)
      */
@@ -202,14 +202,14 @@ class LedgerService
             $this->lockMatter($original->matter_id);
 
             $reversal = FinancialTransaction::create([
-                'firm_id'          => $this->firmId,
-                'matter_id'        => $original->matter_id,
+                'firm_id' => $this->firmId,
+                'matter_id' => $original->matter_id,
                 'transaction_date' => now()->toDateString(),
-                'reference'        => $original->reference,
-                'narrative'        => $narrative,
+                'reference' => $original->reference,
+                'narrative' => $narrative,
                 'transaction_type' => 'reversal',
-                'reversal_of_id'   => $original->id,
-                'created_by'       => $this->userId,
+                'reversal_of_id' => $original->id,
+                'created_by' => $this->userId,
             ]);
 
             foreach ($original->postings as $posting) {
@@ -251,20 +251,20 @@ class LedgerService
 
         $internalNotes = $notes ?? '';
         if (bccomp($system, $aggregate, 2) !== 0) {
-            $internalNotes = trim($internalNotes . ' [SYSTEM FLAG: cash sheet does not equal aggregate client ledgers — the double entry itself is corrupt.]');
+            $internalNotes = trim($internalNotes.' [SYSTEM FLAG: cash sheet does not equal aggregate client ledgers — the double entry itself is corrupt.]');
         }
 
         return BankReconciliation::create([
-            'firm_id'                         => $this->firmId,
-            'as_at_date'                      => $asAtDate,
-            'reconciliation_date'             => now()->toDateString(),
-            'paper_statement_balance'         => $paper,
-            'system_cash_sheet_balance'       => $system,
+            'firm_id' => $this->firmId,
+            'as_at_date' => $asAtDate,
+            'reconciliation_date' => now()->toDateString(),
+            'paper_statement_balance' => $paper,
+            'system_cash_sheet_balance' => $system,
             'aggregate_client_ledger_balance' => $aggregate,
-            'discrepancy'                     => bcsub($paper, $system, 2),
-            'status'                          => bccomp(bcsub($paper, $system, 2), '0', 2) === 0 ? 'balanced' : 'discrepancy_found',
-            'notes'                           => $internalNotes ?: null,
-            'performed_by'                    => $this->userId,
+            'discrepancy' => bcsub($paper, $system, 2),
+            'status' => bccomp(bcsub($paper, $system, 2), '0', 2) === 0 ? 'balanced' : 'discrepancy_found',
+            'notes' => $internalNotes ?: null,
+            'performed_by' => $this->userId,
         ]);
     }
 
@@ -296,9 +296,9 @@ class LedgerService
         if (bccomp(bcsub($balance, $withdrawalAmount, 2), '0', 2) < 0) {
             throw new SraComplianceException(
                 'Transaction Blocked: Insufficient client funds. Current available balance: £'
-                . number_format((float) $balance, 2)
-                . '. Requested withdrawal: £' . number_format((float) $withdrawalAmount, 2)
-                . '. Overdrawing a client account violates SRA Accounts Rule 5.3.'
+                .number_format((float) $balance, 2)
+                .'. Requested withdrawal: £'.number_format((float) $withdrawalAmount, 2)
+                .'. Overdrawing a client account violates SRA Accounts Rule 5.3.'
             );
         }
     }
@@ -342,26 +342,26 @@ class LedgerService
     protected function createTransaction(array $data, string $type, string $amount): FinancialTransaction
     {
         return FinancialTransaction::create([
-            'firm_id'          => $this->firmId,
-            'matter_id'        => $data['matter_id'],
+            'firm_id' => $this->firmId,
+            'matter_id' => $data['matter_id'],
             'transaction_date' => $data['transaction_date'],
-            'reference'        => $data['reference'] ?? null,
-            'narrative'        => $data['narrative'],
+            'reference' => $data['reference'] ?? null,
+            'narrative' => $data['narrative'],
             'transaction_type' => $type,
-            'created_by'       => $this->userId,
+            'created_by' => $this->userId,
         ]);
     }
 
     protected function post(FinancialTransaction $transaction, string $accountType, string $entryType, string $amount, string $valueDate): LedgerPosting
     {
         return LedgerPosting::create([
-            'firm_id'        => $this->firmId,
+            'firm_id' => $this->firmId,
             'transaction_id' => $transaction->id,
-            'matter_id'      => $transaction->matter_id,
-            'account_type'   => $accountType,
-            'entry_type'     => $entryType,
-            'amount'         => $amount,
-            'value_date'     => $valueDate,
+            'matter_id' => $transaction->matter_id,
+            'account_type' => $accountType,
+            'entry_type' => $entryType,
+            'amount' => $amount,
+            'value_date' => $valueDate,
         ]);
     }
 
@@ -389,13 +389,13 @@ class LedgerService
         $after = $type === 'receipt' ? bcadd($prior, $amount, 2) : bcsub($prior, $amount, 2);
 
         TrustEntry::create([
-            'firm_id'       => $this->firmId,
-            'matter_id'     => $matterId,
-            'type'          => $type,
-            'amount'        => $amount,
-            'description'   => $narrative,
-            'date'          => $date,
-            'reference'     => $reference,
+            'firm_id' => $this->firmId,
+            'matter_id' => $matterId,
+            'type' => $type,
+            'amount' => $amount,
+            'description' => $narrative,
+            'date' => $date,
+            'reference' => $reference,
             'balance_after' => $after,
         ]);
     }

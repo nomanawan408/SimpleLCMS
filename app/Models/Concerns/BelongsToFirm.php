@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Exceptions\CrossTenantWriteException;
+use App\Models\Firm;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -61,7 +62,7 @@ trait BelongsToFirm
 
     public function firm(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\Firm::class);
+        return $this->belongsTo(Firm::class);
     }
 
     /**

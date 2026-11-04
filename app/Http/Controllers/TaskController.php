@@ -2,17 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Models\Matter;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Http\Controllers\Concerns\SortsIndexTables;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class TaskController extends Controller
@@ -38,13 +36,13 @@ class TaskController extends Controller
         $sortBy = $request->input('sort_by');
         $sortDir = $this->normalizeSortDir($request->input('sort_dir'));
         $sortApplied = $this->applyTableSort($query, [
-            'title'    => ['expr' => 'tasks.title'],
+            'title' => ['expr' => 'tasks.title'],
             'assignee' => ['expr' => '(SELECT full_name FROM users WHERE users.id = tasks.assignee_id)'],
-            'matter'   => ['expr' => '(SELECT name FROM matters WHERE matters.id = tasks.matter_id)'],
-            'due'      => ['expr' => "COALESCE(tasks.due_date, '" . ($sortDir === 'desc' ? '1000-01-01' : '9999-12-31') . "')"],
+            'matter' => ['expr' => '(SELECT name FROM matters WHERE matters.id = tasks.matter_id)'],
+            'due' => ['expr' => "COALESCE(tasks.due_date, '".($sortDir === 'desc' ? '1000-01-01' : '9999-12-31')."')"],
             'priority' => ['expr' => "CASE tasks.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END"],
-            'status'   => ['expr' => "CASE tasks.status WHEN 'todo' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'review' THEN 3 ELSE 4 END"],
-            'created'  => ['expr' => 'tasks.created_at'],
+            'status' => ['expr' => "CASE tasks.status WHEN 'todo' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'review' THEN 3 ELSE 4 END"],
+            'created' => ['expr' => 'tasks.created_at'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;
@@ -76,16 +74,16 @@ class TaskController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhereHas('matter', fn($mq) => $mq->where('name', 'like', "%{$search}%"));
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhereHas('matter', fn ($mq) => $mq->where('name', 'like', "%{$search}%"));
             });
         }
 
         $tasks = $query->paginate(25)->withQueryString();
 
         return Inertia::render('Tasks/Index', [
-            'tasks'   => $tasks,
-            'users'   => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name']),
+            'tasks' => $tasks,
+            'users' => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name']),
             'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
             'filters' => [...$request->only('status', 'priority', 'assignee_id', 'matter_id', 'search'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
         ]);
@@ -104,13 +102,13 @@ class TaskController extends Controller
         $firmId = $request->user()->firm_id;
 
         $validated = $request->validate([
-            'title'       => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'matter_id'   => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
             'assignee_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'due_date'    => ['nullable', 'date'],
-            'priority'    => ['required', 'in:high,medium,low'],
-            'status'      => ['sometimes', 'in:todo,in_progress,review,done'],
+            'due_date' => ['nullable', 'date'],
+            'priority' => ['required', 'in:high,medium,low'],
+            'status' => ['sometimes', 'in:todo,in_progress,review,done'],
         ]);
 
         $validated['status'] = $validated['status'] ?? 'todo';
@@ -126,8 +124,8 @@ class TaskController extends Controller
 
         $task = Task::create([
             ...$validated,
-            'firm_id'        => $request->user()->firm_id,
-            'created_by_id'  => $request->user()->id,
+            'firm_id' => $request->user()->firm_id,
+            'created_by_id' => $request->user()->id,
         ]);
 
         activity()->causedBy($request->user())->performedOn($task)->log('created');
@@ -148,13 +146,13 @@ class TaskController extends Controller
         $firmId = $request->user()->firm_id;
 
         $validated = $request->validate([
-            'title'       => ['sometimes', 'required', 'string', 'max:255'],
+            'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'matter_id'   => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
             'assignee_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'due_date'    => ['nullable', 'date'],
-            'priority'    => ['sometimes', 'required', 'in:high,medium,low'],
-            'status'      => ['sometimes', 'required', 'in:todo,in_progress,review,done'],
+            'due_date' => ['nullable', 'date'],
+            'priority' => ['sometimes', 'required', 'in:high,medium,low'],
+            'status' => ['sometimes', 'required', 'in:todo,in_progress,review,done'],
         ]);
 
         if (isset($validated['status']) && $validated['status'] === 'done' && $task->status !== 'done') {

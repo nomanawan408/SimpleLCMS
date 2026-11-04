@@ -30,7 +30,7 @@ trait SortsIndexTables
     }
 
     /**
-     * @param array<string, array{expr: string, bindings?: array}> $map
+     * @param  array<string, array{expr: string, bindings?: array}>  $map
      */
     protected function applyTableSort(mixed $query, array $map, mixed $key, string $dir): bool
     {

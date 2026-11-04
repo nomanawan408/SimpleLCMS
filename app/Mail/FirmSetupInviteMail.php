@@ -5,9 +5,9 @@ namespace App\Mail;
 use App\Models\Firm;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Mail\Mailables\Address;
 use Illuminate\Queue\SerializesModels;
 
 class FirmSetupInviteMail extends Mailable
@@ -37,9 +37,9 @@ class FirmSetupInviteMail extends Mailable
         return new Content(
             view: 'emails.firm-setup-invite',
             with: [
-                'firm'      => $this->firm,
+                'firm' => $this->firm,
                 'adminName' => $this->adminName,
-                'setupUrl'  => $this->setupUrl,
+                'setupUrl' => $this->setupUrl,
             ],
         );
     }

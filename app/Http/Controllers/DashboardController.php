@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,19 +17,19 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): Response|\Illuminate\Http\RedirectResponse
+    public function index(Request $request): Response|RedirectResponse
     {
         if ($request->user()->hasRole('super_admin')) {
             return redirect()->route('superadmin.dashboard');
         }
 
-        $user   = $request->user();
+        $user = $request->user();
         $firmId = $user->firm_id;
 
         abort_unless($user->is_active, 403);
         $isAdmin = $user->isFirmAdmin();
 
-        $today     = Carbon::today();
+        $today = Carbon::today();
         $weekStart = Carbon::now()->startOfWeek();
         $monthStart = Carbon::now()->startOfMonth();
 
@@ -56,10 +57,10 @@ class DashboardController extends Controller
 
         // Dashboard matter-state row. The four buckets partition every
         // status, so the cards always add up to the visible total.
-        $openedMattersCount     = (clone $matterBase)->whereIn('status', Matter::OPENED_STATUSES)->count();
+        $openedMattersCount = (clone $matterBase)->whereIn('status', Matter::OPENED_STATUSES)->count();
         $inProgressMattersCount = (clone $matterBase)->whereIn('status', Matter::PROGRESS_STATUSES)->count();
-        $onHoldMattersCount     = (clone $matterBase)->where('status', 'on_hold')->count();
-        $closedMattersCount     = (clone $matterBase)->closed()->count();
+        $onHoldMattersCount = (clone $matterBase)->where('status', 'on_hold')->count();
+        $closedMattersCount = (clone $matterBase)->closed()->count();
 
         $taskBase = Task::where('firm_id', $firmId)->visibleTo($user);
 
@@ -96,15 +97,15 @@ class DashboardController extends Controller
         $viewFinancial = $user->canAccessFinancials();
 
         $stats = [
-            'hours_today'         => round($hoursToday, 1),
-            'hours_week'          => round($hoursWeek, 1),
-            'hours_month'         => round($hoursMonth, 1),
-            'open_matters'        => $openMattersCount,
-            'opened_matters'      => $openedMattersCount,
+            'hours_today' => round($hoursToday, 1),
+            'hours_week' => round($hoursWeek, 1),
+            'hours_month' => round($hoursMonth, 1),
+            'open_matters' => $openMattersCount,
+            'opened_matters' => $openedMattersCount,
             'in_progress_matters' => $inProgressMattersCount,
-            'on_hold_matters'     => $onHoldMattersCount,
-            'closed_matters'      => $closedMattersCount,
-            'overdue_tasks'       => $overdueTasks,
+            'on_hold_matters' => $onHoldMattersCount,
+            'closed_matters' => $closedMattersCount,
+            'overdue_tasks' => $overdueTasks,
         ];
 
         if ($viewFinancial) {
@@ -123,7 +124,7 @@ class DashboardController extends Controller
                 ->whereBetween('date', [$monthStart, $today])
                 ->sum('duration_minutes') / 60;
 
-            $totalInvoiced       = $invoiceScope(Invoice::where('firm_id', $firmId))->whereNotIn('status', ['cancelled'])->sum('total');
+            $totalInvoiced = $invoiceScope(Invoice::where('firm_id', $firmId))->whereNotIn('status', ['cancelled'])->sum('total');
             $outstandingInvoices = $invoiceScope(Invoice::where('firm_id', $firmId))
                 ->whereIn('status', ['sent', 'partial'])
                 ->sum(DB::raw('GREATEST(0, total - COALESCE((SELECT SUM(amount) FROM payments WHERE payments.invoice_id = invoices.id), 0))'));
@@ -140,19 +141,19 @@ class DashboardController extends Controller
             if ($visibleMatterIds !== null) {
                 $trustBase->whereIn('matter_id', $visibleMatterIds);
             }
-            $trustReceipts      = (clone $trustBase)->where('type', 'receipt')->sum('amount');
+            $trustReceipts = (clone $trustBase)->where('type', 'receipt')->sum('amount');
             $trustDisbursements = (clone $trustBase)->where('type', 'disbursement')->sum('amount');
 
-            $stats['hours_billed']          = round($hoursBilled, 1);
-            $stats['total_invoiced']        = (float) $totalInvoiced;
-            $stats['outstanding_invoices']  = $outstandingInvoices;
-            $stats['total_received']        = $totalReceived;
-            $stats['pending_amount']        = $pendingAmount;
-            $stats['trust_balance']         = $trustReceipts - $trustDisbursements;
+            $stats['hours_billed'] = round($hoursBilled, 1);
+            $stats['total_invoiced'] = (float) $totalInvoiced;
+            $stats['outstanding_invoices'] = $outstandingInvoices;
+            $stats['total_received'] = $totalReceived;
+            $stats['pending_amount'] = $pendingAmount;
+            $stats['trust_balance'] = $trustReceipts - $trustDisbursements;
         }
 
         return Inertia::render('Dashboard', [
-            'stats'         => $stats,
+            'stats' => $stats,
             'viewFinancial' => $viewFinancial,
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,

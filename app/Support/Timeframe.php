@@ -21,12 +21,12 @@ class Timeframe
             return [null, null];
         }
 
-        if (!in_array($preset, self::PRESETS, true)) {
+        if (! in_array($preset, self::PRESETS, true)) {
             return [null, null];
         }
 
         if ($preset === 'custom') {
-            if (!$from || !$to) {
+            if (! $from || ! $to) {
                 return [null, null];
             }
             $start = Carbon::parse($from)->startOfDay();
@@ -34,17 +34,19 @@ class Timeframe
             if ($end->lt($start)) {
                 [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
             }
+
             return [$start, $end];
         }
 
         $now = Carbon::now();
+
         return match ($preset) {
-            'today'   => [$now->copy()->startOfDay(), $now->copy()->endOfDay()],
-            'week'    => [$now->copy()->startOfWeek(), $now->copy()->endOfWeek()],
-            'month'   => [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
+            'today' => [$now->copy()->startOfDay(), $now->copy()->endOfDay()],
+            'week' => [$now->copy()->startOfWeek(), $now->copy()->endOfWeek()],
+            'month' => [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
             'quarter' => [$now->copy()->startOfQuarter(), $now->copy()->endOfQuarter()],
-            'ytd'     => [$now->copy()->startOfYear(), $now->copy()->endOfDay()],
-            default   => [null, null],
+            'ytd' => [$now->copy()->startOfYear(), $now->copy()->endOfDay()],
+            default => [null, null],
         };
     }
 
@@ -57,6 +59,7 @@ class Timeframe
         } elseif ($end) {
             $q->where($column, '<=', $end);
         }
+
         return $q;
     }
 
@@ -66,6 +69,7 @@ class Timeframe
             'today' => 'Today', 'week' => 'This Week', 'month' => 'This Month',
             'quarter' => 'This Quarter', 'ytd' => 'Year to Date', 'custom' => $from && $to ? "$from → $to" : 'Custom', 'all' => 'All Time',
         ];
+
         return $map[$preset ?? 'all'] ?? 'All Time';
     }
 }

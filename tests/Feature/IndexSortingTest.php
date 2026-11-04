@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Contact;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Payment;
@@ -18,7 +19,7 @@ class IndexSortingTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         foreach (['Charlie', 'Alpha', 'Bravo'] as $name) {
-            \App\Models\Contact::factory()->forFirm($firm)->create(['name' => $name]);
+            Contact::factory()->forFirm($firm)->create(['name' => $name]);
         }
 
         $this->actingAsUser($admin)->get('/contacts?sort_by=contact&sort_dir=asc')
@@ -69,7 +70,7 @@ class IndexSortingTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
         foreach ([300, 100, 200] as $i => $total) {
             Invoice::factory()->forFirm($firm)->forMatter($matter)->create([
-                'status' => 'sent', 'total' => $total, 'invoice_number' => 'INV-T-' . $i,
+                'status' => 'sent', 'total' => $total, 'invoice_number' => 'INV-T-'.$i,
             ]);
         }
         $this->grantFinances($admin, true);
@@ -129,5 +130,4 @@ class IndexSortingTest extends TestCase
                     && count($data) === 2
             ));
     }
-
 }

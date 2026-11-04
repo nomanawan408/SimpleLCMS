@@ -2,9 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Support\DefaultRoles;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Access model: Spatie RBAC with three built-in roles plus firm custom roles.
@@ -25,7 +27,7 @@ class RolePermissionSeeder extends Seeder
 {
     public function run(): void
     {
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $permissions = [
             'view_dashboard',
@@ -91,9 +93,9 @@ class RolePermissionSeeder extends Seeder
         // Single definition lives in DefaultRoles::LAWYER_PERMISSIONS.
         $lawyer = Role::firstOrCreate(['name' => 'lawyer', 'guard_name' => 'web', 'firm_id' => null]);
         $lawyer->update(['is_system' => true, 'description' => 'Lawyer. Sees only assigned matters; finances only with explicit grants.']);
-        $lawyer->syncPermissions(\App\Support\DefaultRoles::LAWYER_PERMISSIONS);
+        $lawyer->syncPermissions(DefaultRoles::LAWYER_PERMISSIONS);
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $this->command->info('Roles and permissions updated successfully.');
     }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Rules\AssignableRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +12,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class RoleController extends Controller
 {
@@ -25,7 +28,7 @@ class RoleController extends Controller
 
     public function index(Request $request): Response
     {
-        $this->authorize('viewAny', \App\Models\User::class);
+        $this->authorize('viewAny', User::class);
 
         $firmId = $request->user()->firm_id;
 
@@ -33,9 +36,9 @@ class RoleController extends Controller
         // Neither is the shared lawyer template: each firm edits its own
         // lawyer row instead (provisioned at firm creation).
         $roles = Role::where(function ($q) use ($firmId) {
-                $q->where('firm_id', $firmId)->orWhereNull('firm_id');
-            })
-            ->whereNotIn('name', \App\Rules\AssignableRole::PLATFORM_ROLES)
+            $q->where('firm_id', $firmId)->orWhereNull('firm_id');
+        })
+            ->whereNotIn('name', AssignableRole::PLATFORM_ROLES)
             ->where(function ($q) {
                 $q->where('name', '!=', 'lawyer')->orWhereNotNull('firm_id');
             })
@@ -52,6 +55,7 @@ class RoleController extends Controller
             ->groupBy(function ($p) {
                 // Extract entity from permission name (e.g., "view_matters" → "matters")
                 $parts = explode('_', $p->name, 2);
+
                 return $parts[1] ?? 'other';
             })
             ->map(fn ($perms) => $perms->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->toArray())
@@ -60,32 +64,33 @@ class RoleController extends Controller
         // Load permissions for each role
         $rolesWithPerms = $roles->map(function ($role) use ($firmId) {
             $role->load('permissions:id,name');
+
             return [
-                'id'                 => $role->id,
-                'name'               => $role->name,
-                'description'        => $role->description,
-                'is_system'          => $role->is_system,
-                'is_builtin'         => $role->firm_id === null && in_array($role->name, self::BUILT_IN_ROLES),
-                'is_default'         => $role->firm_id === $firmId && $role->name === 'lawyer',
-                'firm_id'            => $role->firm_id,
-                'permissions_count'  => $role->permissions_count,
-                'users_count'        => $role->users_count,
-                'permissions'        => $role->permissions->pluck('name')->toArray(),
+                'id' => $role->id,
+                'name' => $role->name,
+                'description' => $role->description,
+                'is_system' => $role->is_system,
+                'is_builtin' => $role->firm_id === null && in_array($role->name, self::BUILT_IN_ROLES),
+                'is_default' => $role->firm_id === $firmId && $role->name === 'lawyer',
+                'firm_id' => $role->firm_id,
+                'permissions_count' => $role->permissions_count,
+                'users_count' => $role->users_count,
+                'permissions' => $role->permissions->pluck('name')->toArray(),
             ];
         });
 
         return Inertia::render('Admin/Roles/Index', [
-            'roles'                => $rolesWithPerms,
-            'groupedPermissions'   => $permissions,
+            'roles' => $rolesWithPerms,
+            'groupedPermissions' => $permissions,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $this->authorize('create', \App\Models\User::class);
+        $this->authorize('create', User::class);
 
         $validated = $request->validate([
-            'name'        => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:500'],
             'permissions' => ['required', 'array'],
             'permissions.*' => ['string', 'exists:permissions,name'],
@@ -109,17 +114,17 @@ class RoleController extends Controller
 
         DB::transaction(function () use ($validated, $firmId) {
             $role = Role::create([
-                'name'        => $validated['name'],
-                'guard_name'  => 'web',
+                'name' => $validated['name'],
+                'guard_name' => 'web',
                 'description' => $validated['description'] ?? null,
-                'firm_id'     => $firmId,
-                'is_system'   => false,
+                'firm_id' => $firmId,
+                'is_system' => false,
             ]);
 
             $role->syncPermissions($validated['permissions']);
         });
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         activity()->causedBy($request->user())->log('role_created');
 
@@ -128,7 +133,7 @@ class RoleController extends Controller
 
     public function update(Request $request, Role $role): RedirectResponse
     {
-        $this->authorize('editAny', \App\Models\User::class);
+        $this->authorize('editAny', User::class);
 
         // A firm may only edit roles it owns. Shared system roles (firm_id IS
         // NULL) are platform-wide -- editing one would change permissions for
@@ -145,7 +150,7 @@ class RoleController extends Controller
         }
 
         $validated = $request->validate([
-            'name'        => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:500'],
             'permissions' => ['required', 'array'],
             'permissions.*' => ['string', 'exists:permissions,name'],
@@ -176,7 +181,7 @@ class RoleController extends Controller
             $role->syncPermissions($validated['permissions']);
         });
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         activity()->causedBy($request->user())->log('role_updated');
 
@@ -185,7 +190,7 @@ class RoleController extends Controller
 
     public function destroy(Request $request, Role $role): RedirectResponse
     {
-        $this->authorize('deleteAny', \App\Models\User::class);
+        $this->authorize('deleteAny', User::class);
 
         // As in update(): shared system roles are platform-wide and are never
         // deletable from a firm-scoped route -- fail closed first, so shared
@@ -206,7 +211,7 @@ class RoleController extends Controller
             $role->delete();
         });
 
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         activity()->causedBy($request->user())->log('role_deleted');
 
@@ -218,7 +223,7 @@ class RoleController extends Controller
      * Without this, any admin could mint a role with the full permission
      * catalogue and assign it onward.
      */
-    private function assertGrantable(\App\Models\User $actor, array $permissions): void
+    private function assertGrantable(User $actor, array $permissions): void
     {
         $held = $actor->getAllPermissions()->pluck('name')->all();
 

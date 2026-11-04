@@ -16,14 +16,14 @@ class ContactFactory extends Factory
     public function definition(): array
     {
         return [
-            'firm_id'    => Firm::factory(),
-            'type'       => 'individual',
-            'name'       => fake()->name(),
-            'email'      => fake()->unique()->safeEmail(),
-            'phone'      => fake()->phoneNumber(),
+            'firm_id' => Firm::factory(),
+            'type' => 'individual',
+            'name' => fake()->name(),
+            'email' => fake()->unique()->safeEmail(),
+            'phone' => fake()->phoneNumber(),
             'lead_status' => 'enquiry',
-            'address'    => [],
-            'tags'       => [],
+            'address' => [],
+            'tags' => [],
         ];
     }
 

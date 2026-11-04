@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AccountController;
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\Admin\FirmController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
@@ -7,29 +9,27 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
-use App\Http\Controllers\AccountController;
-use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FirmSetupController;
 use App\Http\Controllers\InvoiceController;
-use App\Http\Controllers\MatterExpenseController;
+use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\MatterController;
+use App\Http\Controllers\MatterExpenseController;
 use App\Http\Controllers\MatterNoteController;
 use App\Http\Controllers\MatterTimeEntryController;
-use App\Http\Controllers\ReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
-use App\Http\Controllers\FirmSetupController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SuperAdmin\BackupController;
 use App\Http\Controllers\SuperAdmin\DashboardController as SuperAdminDashboardController;
 use App\Http\Controllers\SuperAdmin\FirmController as SuperAdminFirmController;
 use App\Http\Controllers\SuperAdmin\UserController as SuperAdminUserController;
-use App\Http\Controllers\SuperAdmin\BackupController;
-use App\Http\Controllers\LedgerController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TablePreferenceController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TimeController;
@@ -43,6 +43,7 @@ Route::get('/', function () {
     if (auth()->check() && auth()->user()->hasRole('super_admin')) {
         return redirect()->route('superadmin.dashboard');
     }
+
     return redirect()->route('dashboard');
 });
 
@@ -104,7 +105,7 @@ Route::middleware('auth')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/email/verify', fn (Request $request) => inertia('Auth/VerifyEmail', [
         'status' => session('status'),
-        'email'  => $request->user()->email,
+        'email' => $request->user()->email,
     ]))->name('verification.notice');
 
     // EmailVerificationRequest validates the signature and the id/hash pair.
@@ -170,13 +171,13 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');
 
     // Time Tracking / Check-in & Check-out
-    Route::post('/time/checkin',  [TimeController::class, 'checkIn'])->name('time.checkin');
+    Route::post('/time/checkin', [TimeController::class, 'checkIn'])->name('time.checkin');
     Route::post('/time/checkout', [TimeController::class, 'checkOut'])->name('time.checkout');
-    Route::post('/time/discard',  [TimeController::class, 'discardSession'])->name('time.discard');
-    Route::post('/time/pause',    [TimeController::class, 'pauseSession'])->name('time.pause');
-    Route::post('/time/resume',   [TimeController::class, 'resumeSession'])->name('time.resume');
+    Route::post('/time/discard', [TimeController::class, 'discardSession'])->name('time.discard');
+    Route::post('/time/pause', [TimeController::class, 'pauseSession'])->name('time.pause');
+    Route::post('/time/resume', [TimeController::class, 'resumeSession'])->name('time.resume');
     Route::post('/time/timer/start', [TimeController::class, 'startTimer'])->name('time.timer.start');
-    Route::post('/time/timer/stop',  [TimeController::class, 'stopTimer'])->name('time.timer.stop');
+    Route::post('/time/timer/stop', [TimeController::class, 'stopTimer'])->name('time.timer.stop');
     Route::post('/time/invoice', [TimeController::class, 'createInvoice'])->name('time.invoice');
     Route::get('/time/sessions', [TimeController::class, 'sessions'])->name('time.sessions');
     Route::get('/time', [TimeController::class, 'index'])->name('time.index');
@@ -185,7 +186,7 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::delete('/time/{entry}', [TimeController::class, 'destroy'])->name('time.destroy');
 
     // Transactions
-    Route::get('/transactions',  [TransactionController::class, 'index'])->name('transactions.index');
+    Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
     Route::post('/transactions', [TransactionController::class, 'store'])->name('transactions.store');
 
     // Tasks
@@ -287,10 +288,13 @@ Route::middleware(['auth', 'verified', 'requires.two.factor', 'role:super_admin'
     Route::put('/users/{user}', [SuperAdminUserController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [SuperAdminUserController::class, 'destroy'])->name('users.destroy');
     Route::put('/users/{user}/reset-password', [SuperAdminUserController::class, 'resetPassword'])->name('users.reset-password');
-    
+
     // Backup System
     Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
     Route::post('/backups', [BackupController::class, 'store'])->name('backups.store');
+    Route::post('/backups/upload', [BackupController::class, 'upload'])->name('backups.upload');
+    Route::post('/backups/upload/chunk', [BackupController::class, 'uploadChunk'])->name('backups.upload.chunk');
+    Route::post('/backups/upload/complete', [BackupController::class, 'uploadComplete'])->name('backups.upload.complete');
     Route::get('/backups/{filename}', [BackupController::class, 'download'])->name('backups.download');
     Route::post('/backups/restore', [BackupController::class, 'restore'])->name('backups.restore');
     Route::delete('/backups/{filename}', [BackupController::class, 'destroy'])->name('backups.destroy');

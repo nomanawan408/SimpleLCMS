@@ -21,11 +21,11 @@ class MatterNoteController extends Controller
         ]);
 
         $note = Note::create([
-            'firm_id'   => $request->user()->firm_id,
+            'firm_id' => $request->user()->firm_id,
             'matter_id' => $matter->id,
-            'user_id'   => $request->user()->id,
-            'body'      => $validated['body'],
-            'type'      => $validated['type'] ?? 'note',
+            'user_id' => $request->user()->id,
+            'body' => $validated['body'],
+            'type' => $validated['type'] ?? 'note',
             'logged_at' => now(),
         ]);
 

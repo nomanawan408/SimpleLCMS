@@ -2,13 +2,15 @@
 
 namespace App\Http\Requests\Ledger;
 
-use App\Models\FinancialTransaction;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreLedgerEntryRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        return true;
+    }
 
     public function rules(): array
     {
@@ -21,9 +23,9 @@ class StoreLedgerEntryRequest extends FormRequest
             ],
             'transaction_type' => ['required', Rule::in(['client_receipt', 'client_payment', 'client_to_office_transfer'])],
             'transaction_date' => ['required', 'date', 'before_or_equal:today'],
-            'narrative'        => ['required', 'string', 'max:2000'],
-            'reference'        => ['nullable', 'string', 'max:100', 'required_if:transaction_type,client_to_office_transfer'],
-            'amount'           => ['required', 'numeric', 'min:0.01', 'max:999999999.99'],
+            'narrative' => ['required', 'string', 'max:2000'],
+            'reference' => ['nullable', 'string', 'max:100', 'required_if:transaction_type,client_to_office_transfer'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999.99'],
         ];
     }
 }

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Admin\RoleController;
+use App\Models\User;
+use App\Rules\AssignableRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 /**
  * Self-service settings. Every action is scoped to the authenticated user
@@ -36,7 +41,7 @@ class SettingsController extends Controller
         // so the embedded managers show exactly what their standalone pages show.
         $team = [];
         if ($canManageTeam) {
-            $users = \App\Models\User::where('firm_id', $firmId)
+            $users = User::where('firm_id', $firmId)
                 ->with(['roles:id,name', 'permissions:id,name'])
                 ->orderBy('full_name')
                 ->get(['id', 'full_name', 'email', 'role', 'phone', 'rate_per_hour', 'is_active', 'totp_enabled', 'last_login_at', 'avatar_url', 'created_at']);
@@ -54,10 +59,10 @@ class SettingsController extends Controller
             // Platform roles (super_admin) are never listed in a firm context.
             // The shared lawyer template is never offered: each firm assigns
             // its own lawyer row (provisioned at firm creation).
-            $team['availableRoles'] = \Spatie\Permission\Models\Role::where(function ($q) use ($firmId) {
-                    $q->where('firm_id', $firmId)->orWhereNull('firm_id');
-                })
-                ->whereNotIn('name', \App\Rules\AssignableRole::PLATFORM_ROLES)
+            $team['availableRoles'] = Role::where(function ($q) use ($firmId) {
+                $q->where('firm_id', $firmId)->orWhereNull('firm_id');
+            })
+                ->whereNotIn('name', AssignableRole::PLATFORM_ROLES)
                 ->where(function ($q) {
                     $q->where('name', '!=', 'lawyer')->orWhereNotNull('firm_id');
                 })
@@ -70,42 +75,44 @@ class SettingsController extends Controller
             // admins only -- delegated user-managers must never see the
             // permission catalogue they cannot manage.
             if ($canManageRoles) {
-            $team['roles'] = \Spatie\Permission\Models\Role::where(function ($q) use ($firmId) {
+                $team['roles'] = Role::where(function ($q) use ($firmId) {
                     $q->where('firm_id', $firmId)->orWhereNull('firm_id');
                 })
-                ->whereNotIn('name', \App\Rules\AssignableRole::PLATFORM_ROLES)
-                ->where(function ($q) {
-                    $q->where('name', '!=', 'lawyer')->orWhereNotNull('firm_id');
-                })
-                ->withCount('permissions')
-                ->withCount('users')
-                ->orderByDesc('is_system')
-                ->orderBy('name')
-                ->get(['id', 'name', 'guard_name', 'description', 'is_system', 'firm_id', 'permissions_count', 'users_count'])
-                ->map(function ($role) use ($firmId) {
-                    $role->load('permissions:id,name');
-                    return [
-                        'id' => $role->id,
-                        'name' => $role->name,
-                        'description' => $role->description,
-                        'is_system' => $role->is_system,
-                        'is_builtin' => $role->firm_id === null && in_array($role->name, \App\Http\Controllers\Admin\RoleController::BUILT_IN_ROLES),
-                        'is_default' => $role->firm_id === $firmId && $role->name === 'lawyer',
-                        'firm_id' => $role->firm_id,
-                        'permissions_count' => $role->permissions_count,
-                        'users_count' => $role->users_count,
-                        'permissions' => $role->permissions->pluck('name')->toArray(),
-                    ];
-                });
-            $team['groupedPermissions'] = \Spatie\Permission\Models\Permission::where('guard_name', 'web')
-                ->orderBy('name')
-                ->get(['id', 'name'])
-                ->groupBy(function ($p) {
-                    $parts = explode('_', $p->name, 2);
-                    return $parts[1] ?? 'other';
-                })
-                ->map(fn ($perms) => $perms->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->toArray())
-                ->toArray();
+                    ->whereNotIn('name', AssignableRole::PLATFORM_ROLES)
+                    ->where(function ($q) {
+                        $q->where('name', '!=', 'lawyer')->orWhereNotNull('firm_id');
+                    })
+                    ->withCount('permissions')
+                    ->withCount('users')
+                    ->orderByDesc('is_system')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'guard_name', 'description', 'is_system', 'firm_id', 'permissions_count', 'users_count'])
+                    ->map(function ($role) use ($firmId) {
+                        $role->load('permissions:id,name');
+
+                        return [
+                            'id' => $role->id,
+                            'name' => $role->name,
+                            'description' => $role->description,
+                            'is_system' => $role->is_system,
+                            'is_builtin' => $role->firm_id === null && in_array($role->name, RoleController::BUILT_IN_ROLES),
+                            'is_default' => $role->firm_id === $firmId && $role->name === 'lawyer',
+                            'firm_id' => $role->firm_id,
+                            'permissions_count' => $role->permissions_count,
+                            'users_count' => $role->users_count,
+                            'permissions' => $role->permissions->pluck('name')->toArray(),
+                        ];
+                    });
+                $team['groupedPermissions'] = Permission::where('guard_name', 'web')
+                    ->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->groupBy(function ($p) {
+                        $parts = explode('_', $p->name, 2);
+
+                        return $parts[1] ?? 'other';
+                    })
+                    ->map(fn ($perms) => $perms->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->toArray())
+                    ->toArray();
             }
 
         }
@@ -125,7 +132,7 @@ class SettingsController extends Controller
     {
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
-            'phone'     => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:50'],
         ]);
 
         $request->user()->update($validated);
@@ -154,7 +161,7 @@ class SettingsController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password'         => ['required', 'confirmed', Password::min(12)],
+            'password' => ['required', 'confirmed', Password::min(12)],
         ]);
 
         $user = $request->user();
@@ -171,5 +178,4 @@ class SettingsController extends Controller
 
         return back()->with('success', 'Password changed. Other devices have been signed out.');
     }
-
 }

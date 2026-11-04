@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Firm;
 use App\Models\Matter;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,7 +27,7 @@ class DelegatedAccessTest extends TestCase
         }
         $role = Role::create(['name' => $roleName, 'guard_name' => 'web', 'firm_id' => $firmId]);
         $role->syncPermissions($permissions);
-        $user = User::factory()->forFirm(\App\Models\Firm::find($firmId))->create(['role' => $roleName]);
+        $user = User::factory()->forFirm(Firm::find($firmId))->create(['role' => $roleName]);
         $user->assignRole($role);
 
         return $user->fresh();
@@ -78,7 +79,7 @@ class DelegatedAccessTest extends TestCase
 
     private function manager(string $firmId, array $permissions): User
     {
-        return $this->customRoleUser($firmId, $permissions, 'Manager' . substr(md5(implode(',', $permissions)), 0, 6));
+        return $this->customRoleUser($firmId, $permissions, 'Manager'.substr(md5(implode(',', $permissions)), 0, 6));
     }
 
     public function test_view_only_manager_reads_but_writes_nothing(): void

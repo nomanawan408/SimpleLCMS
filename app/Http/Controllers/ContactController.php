@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Invoice;
@@ -9,14 +10,14 @@ use App\Models\Matter;
 use App\Models\TablePreference;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
-use App\Http\Controllers\Concerns\SortsIndexTables;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class ContactController extends Controller
 {
     use SortsIndexTables;
+
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', Contact::class);
@@ -31,14 +32,14 @@ class ContactController extends Controller
         $sortApplied = $this->applyTableSort($contacts, [
             // Displayed name prefers the computed full name (prefix + first +
             // middle + last); fall back to name. Mirrors getFullNameAttribute.
-            'contact'  => ['expr' => "COALESCE(NULLIF(CONCAT_WS(' ', contacts.prefix, contacts.first_name, contacts.middle_name, contacts.last_name), ''), contacts.name)"],
-            'email'    => ['expr' => 'contacts.email'],
-            'phone'    => ['expr' => 'contacts.phone'],
+            'contact' => ['expr' => "COALESCE(NULLIF(CONCAT_WS(' ', contacts.prefix, contacts.first_name, contacts.middle_name, contacts.last_name), ''), contacts.name)"],
+            'email' => ['expr' => 'contacts.email'],
+            'phone' => ['expr' => 'contacts.phone'],
             'phone_secondary' => ['expr' => 'contacts.phone_secondary'],
-            'type'     => ['expr' => 'contacts.type'],
+            'type' => ['expr' => 'contacts.type'],
             'lead_status' => ['expr' => 'contacts.lead_status'],
-            'source'   => ['expr' => 'contacts.source'],
-            'added'    => ['expr' => 'contacts.created_at'],
+            'source' => ['expr' => 'contacts.source'],
+            'added' => ['expr' => 'contacts.created_at'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;
@@ -49,10 +50,10 @@ class ContactController extends Controller
         $contacts = $contacts
             ->when($request->search, fn ($q) => $q->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+                    ->orWhere('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
             }))
             ->when($request->type, fn ($q) => $q->where('type', $request->type))
             ->when($request->lead_status, fn ($q) => $q->where('lead_status', $request->lead_status))
@@ -65,7 +66,7 @@ class ContactController extends Controller
 
         return Inertia::render('Contacts/Index', [
             'contacts' => $contacts,
-            'filters'  => [...$request->only('search', 'type', 'lead_status'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
+            'filters' => [...$request->only('search', 'type', 'lead_status'), 'sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
             'tablePreferences' => $tablePreferences,
         ]);
     }
@@ -73,6 +74,7 @@ class ContactController extends Controller
     public function create(): Response
     {
         $this->authorize('create', Contact::class);
+
         return Inertia::render('Contacts/Create');
     }
 
@@ -81,22 +83,22 @@ class ContactController extends Controller
         $this->authorize('create', Contact::class);
 
         $validated = $request->validate([
-            'type'       => ['required', 'in:individual,company,other_party'],
-            'prefix'     => ['nullable', 'string', 'max:20'],
+            'type' => ['required', 'in:individual,company,other_party'],
+            'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
-            'middle_name'=> ['nullable', 'string', 'max:255'],
-            'last_name'  => ['nullable', 'string', 'max:255'],
-            'name'       => ['required', 'string', 'max:255'],
-            'email'      => ['nullable', 'email', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
             'email_secondary' => ['nullable', 'email', 'max:255'],
-            'phone'      => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:50'],
             'national_insurance_number' => ['nullable', 'string'],
-            'dob'        => ['nullable', 'date'],
-            'address'    => ['nullable', 'array'],
-            'source'        => ['nullable', 'string'],
+            'dob' => ['nullable', 'date'],
+            'address' => ['nullable', 'array'],
+            'source' => ['nullable', 'string'],
             'source_detail' => ['nullable', 'string', 'max:255'],
-            'tags'          => ['nullable', 'array'],
-            'contact_person_name'  => ['nullable', 'string', 'max:255'],
+            'tags' => ['nullable', 'array'],
+            'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
         ]);
@@ -145,9 +147,9 @@ class ContactController extends Controller
             ->pluck('id');
         $invoices = $request->user()->canViewFinances() && $matterIds->isNotEmpty()
             ? Invoice::whereIn('matter_id', $matterIds->intersect($visibleIds))
-            ->with(['matter', 'payments'])
-            ->orderBy('created_at', 'desc')
-            ->get()
+                ->with(['matter', 'payments'])
+                ->orderBy('created_at', 'desc')
+                ->get()
             : collect();
 
         // Documents belong to matters, so a contact's documents are those on
@@ -161,7 +163,7 @@ class ContactController extends Controller
             : collect();
 
         return Inertia::render('Contacts/Show', [
-            'contact'  => $contact,
+            'contact' => $contact,
             'invoices' => $invoices,
             'documents' => $documents,
             'canEditContact' => $request->user()->can('update', $contact),
@@ -174,6 +176,7 @@ class ContactController extends Controller
     public function edit(Contact $contact): Response
     {
         $this->authorize('update', $contact);
+
         return Inertia::render('Contacts/Edit', [
             'contact' => $contact,
         ]);
@@ -184,23 +187,23 @@ class ContactController extends Controller
         $this->authorize('update', $contact);
 
         $contact->update($request->validate([
-            'type'       => ['sometimes', 'in:individual,company,other_party'],
-            'prefix'     => ['nullable', 'string', 'max:20'],
+            'type' => ['sometimes', 'in:individual,company,other_party'],
+            'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
-            'middle_name'=> ['nullable', 'string', 'max:255'],
-            'last_name'  => ['nullable', 'string', 'max:255'],
-            'name'       => ['sometimes', 'string', 'max:255'],
-            'email'      => ['nullable', 'email'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+            'name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['nullable', 'email'],
             'email_secondary' => ['nullable', 'email'],
-            'phone'      => ['nullable', 'string'],
+            'phone' => ['nullable', 'string'],
             'national_insurance_number' => ['nullable', 'string'],
-            'dob'        => ['nullable', 'date'],
-            'address'    => ['nullable', 'array'],
-            'tags'       => ['nullable', 'array'],
-            'lead_status'   => ['nullable', 'in:enquiry,consultation_booked,engaged,matter_opened,declined'],
-            'source'        => ['nullable', 'string'],
+            'dob' => ['nullable', 'date'],
+            'address' => ['nullable', 'array'],
+            'tags' => ['nullable', 'array'],
+            'lead_status' => ['nullable', 'in:enquiry,consultation_booked,engaged,matter_opened,declined'],
+            'source' => ['nullable', 'string'],
             'source_detail' => ['nullable', 'string', 'max:255'],
-            'contact_person_name'  => ['nullable', 'string', 'max:255'],
+            'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
         ]));

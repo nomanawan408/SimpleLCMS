@@ -15,16 +15,16 @@ class AdminUserTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'New Solicitor',
-            'email'                 => 'new@example.com',
-            'password'              => 'Password123!',
+            'full_name' => 'New Solicitor',
+            'email' => 'new@example.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('users', [
-            'firm_id'   => $firm->id,
-            'email'     => 'new@example.com',
+            'firm_id' => $firm->id,
+            'email' => 'new@example.com',
             'role' => 'lawyer',
         ]);
     }
@@ -34,11 +34,11 @@ class AdminUserTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Bad Role User',
-            'email'                 => 'bad@example.com',
-            'password'              => 'Password123!',
+            'full_name' => 'Bad Role User',
+            'email' => 'bad@example.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
-            'role'                  => 'nonexistent_role',
+            'role' => 'nonexistent_role',
         ])->assertSessionHasErrors('role');
     }
 
@@ -56,9 +56,9 @@ class AdminUserTest extends TestCase
         User::factory()->forFirm($firm)->create(['email' => 'existing@example.com']);
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Duplicate',
-            'email'                 => 'existing@example.com',
-            'password'              => 'Password123!',
+            'full_name' => 'Duplicate',
+            'email' => 'existing@example.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('email');
@@ -85,11 +85,11 @@ class AdminUserTest extends TestCase
 
         foreach ($validRoles as $i => $role) {
             $this->actingAsUser($admin)->post('/admin/users', [
-                'full_name'             => "User {$i}",
-                'email'                 => "user{$i}@example.com",
-                'password'              => 'Password123!',
+                'full_name' => "User {$i}",
+                'email' => "user{$i}@example.com",
+                'password' => 'Password123!',
                 'password_confirmation' => 'Password123!',
-                'role'                  => $role,
+                'role' => $role,
             ])->assertRedirect();
         }
 
@@ -97,11 +97,11 @@ class AdminUserTest extends TestCase
 
         foreach (['solicitor', 'paralegal', 'secretary', 'super_admin'] as $i => $role) {
             $this->actingAsUser($admin)->post('/admin/users', [
-                'full_name'             => "Rejected {$i}",
-                'email'                 => "rejected{$i}@example.com",
-                'password'              => 'Password123!',
+                'full_name' => "Rejected {$i}",
+                'email' => "rejected{$i}@example.com",
+                'password' => 'Password123!',
                 'password_confirmation' => 'Password123!',
-                'role'                  => $role,
+                'role' => $role,
             ])->assertSessionHasErrors('role');
         }
     }

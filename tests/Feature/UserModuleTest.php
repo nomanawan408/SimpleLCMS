@@ -2,11 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use App\Models\Firm;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class UserModuleTest extends TestCase
@@ -44,9 +43,8 @@ class UserModuleTest extends TestCase
             ->get('/admin/users');
 
         $response->assertStatus(200);
-        $response->assertInertia(fn ($page) =>
-            $page->component('Admin/Users/Index')
-                ->has('users', 1)
+        $response->assertInertia(fn ($page) => $page->component('Admin/Users/Index')
+            ->has('users', 1)
         );
     }
 
@@ -58,9 +56,8 @@ class UserModuleTest extends TestCase
             ->get('/admin/users');
 
         $response->assertStatus(200);
-        $response->assertInertia(fn ($page) =>
-            $page->component('Admin/Users/Index')
-                ->has('availableRoles')
+        $response->assertInertia(fn ($page) => $page->component('Admin/Users/Index')
+            ->has('availableRoles')
         );
     }
 
@@ -71,16 +68,16 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'New Solicitor',
-            'email'                 => 'new@lawfirm.co.uk',
-            'password'              => 'Password123!',
+            'full_name' => 'New Solicitor',
+            'email' => 'new@lawfirm.co.uk',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertRedirect(route('admin.users.index'));
 
         $this->assertDatabaseHas('users', [
-            'firm_id'   => $firm->id,
-            'email'     => 'new@lawfirm.co.uk',
+            'firm_id' => $firm->id,
+            'email' => 'new@lawfirm.co.uk',
             'full_name' => 'New Solicitor',
             'role' => 'lawyer',
         ]);
@@ -91,9 +88,9 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'New Solicitor',
-            'email'                 => 'solicitor@lawfirm.co.uk',
-            'password'              => 'Password123!',
+            'full_name' => 'New Solicitor',
+            'email' => 'solicitor@lawfirm.co.uk',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ]);
@@ -108,8 +105,8 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'email'                 => 'test@test.com',
-            'password'              => 'Password123!',
+            'email' => 'test@test.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('full_name');
@@ -120,9 +117,9 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Test',
-            'email'                 => 'not-an-email',
-            'password'              => 'Password123!',
+            'full_name' => 'Test',
+            'email' => 'not-an-email',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('email');
@@ -133,9 +130,9 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Test',
-            'email'                 => 'test@test.com',
-            'password'              => 'Password123!',
+            'full_name' => 'Test',
+            'email' => 'test@test.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'DifferentPassword!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('password');
@@ -146,9 +143,9 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Test',
-            'email'                 => 'test@test.com',
-            'password'              => 'short',
+            'full_name' => 'Test',
+            'email' => 'test@test.com',
+            'password' => 'short',
             'password_confirmation' => 'short',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('password');
@@ -159,11 +156,11 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Test',
-            'email'                 => 'test@test.com',
-            'password'              => 'Password123!',
+            'full_name' => 'Test',
+            'email' => 'test@test.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
-            'role'                  => 'nonexistent_role',
+            'role' => 'nonexistent_role',
         ])->assertSessionHasErrors('role');
     }
 
@@ -173,9 +170,9 @@ class UserModuleTest extends TestCase
         User::factory()->forFirm($firm)->create(['email' => 'taken@lawfirm.co.uk']);
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Duplicate',
-            'email'                 => 'taken@lawfirm.co.uk',
-            'password'              => 'Password123!',
+            'full_name' => 'Duplicate',
+            'email' => 'taken@lawfirm.co.uk',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('email');
@@ -195,9 +192,9 @@ class UserModuleTest extends TestCase
         User::factory()->forFirm($otherFirm)->create(['email' => 'shared@email.com']);
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Same Email',
-            'email'                 => 'shared@email.com',
-            'password'              => 'Password123!',
+            'full_name' => 'Same Email',
+            'email' => 'shared@email.com',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
         ])->assertSessionHasErrors('email');
@@ -210,18 +207,18 @@ class UserModuleTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         $this->actingAsUser($admin)->post('/admin/users', [
-            'full_name'             => 'Full User',
-            'email'                 => 'full@lawfirm.co.uk',
-            'password'              => 'Password123!',
+            'full_name' => 'Full User',
+            'email' => 'full@lawfirm.co.uk',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
             'role' => 'lawyer',
-            'phone'                 => '+44 7700 123456',
-            'rate_per_hour'         => 150.00,
+            'phone' => '+44 7700 123456',
+            'rate_per_hour' => 150.00,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('users', [
-            'email'         => 'full@lawfirm.co.uk',
-            'phone'         => '+44 7700 123456',
+            'email' => 'full@lawfirm.co.uk',
+            'phone' => '+44 7700 123456',
         ]);
     }
 

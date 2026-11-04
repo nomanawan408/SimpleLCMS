@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Matter;
+use App\Models\TimeEntry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
@@ -128,7 +129,7 @@ class ClosedMatterAccessTest extends TestCase
     public function test_owner_cannot_update_or_delete_own_time_on_closed_matter(): void
     {
         [$firm, $lawyer, $matter] = $this->closedAssignedMatter();
-        $entry = \App\Models\TimeEntry::factory()->forFirm($firm)->create([
+        $entry = TimeEntry::factory()->forFirm($firm)->create([
             'matter_id' => $matter->id,
             'user_id' => $lawyer->id,
             'billed' => false,
@@ -153,7 +154,7 @@ class ClosedMatterAccessTest extends TestCase
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'closed']);
-        $entry = \App\Models\TimeEntry::factory()->forFirm($firm)->create([
+        $entry = TimeEntry::factory()->forFirm($firm)->create([
             'matter_id' => $matter->id,
             'user_id' => $admin->id,
             'billed' => false,

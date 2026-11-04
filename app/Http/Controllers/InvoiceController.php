@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Mail\InvoiceMail;
+use App\Models\Expense;
 use App\Models\Firm;
 use App\Models\Invoice;
-use App\Models\InvoiceLineItem;
 use App\Models\Matter;
 use App\Models\Payment;
 use App\Models\TimeEntry;
-use App\Models\Expense;
+use App\Models\User;
+use App\Support\Timeframe;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,8 @@ use Inertia\Inertia;
 
 class InvoiceController extends Controller
 {
-    use \App\Http\Controllers\Concerns\SortsIndexTables;
+    use SortsIndexTables;
+
     public function index(Request $request)
     {
         abort_unless($request->user()->canViewFinances(), 403);
@@ -29,17 +32,17 @@ class InvoiceController extends Controller
         $firmId = $user->firm_id;
 
         $request->validate([
-            'timeframe'  => 'nullable|in:today,week,month,quarter,ytd,custom,all',
-            'date_from'  => 'nullable|date',
-            'date_to'    => 'nullable|date|after_or_equal:date_from',
+            'timeframe' => 'nullable|in:today,week,month,quarter,ytd,custom,all',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
             'date_field' => 'nullable|in:created_at,due_date,sent_at,paid_at',
-            'matter_id'  => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'user_id'    => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'status'     => 'nullable|in:draft,sent,partial,paid,written_off,cancelled,outstanding,overdue',
-            'search'     => 'nullable|string|max:255',
+            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'user_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'status' => 'nullable|in:draft,sent,partial,paid,written_off,cancelled,outstanding,overdue',
+            'search' => 'nullable|string|max:255',
         ]);
 
-        [$dateFrom, $dateTo] = \App\Support\Timeframe::resolve($request->input('timeframe'), $request->input('date_from'), $request->input('date_to'));
+        [$dateFrom, $dateTo] = Timeframe::resolve($request->input('timeframe'), $request->input('date_from'), $request->input('date_to'));
         $dateField = $request->input('date_field', 'created_at');
 
         $query = Invoice::with(['matter', 'matter.responsibleUser'])
@@ -50,12 +53,12 @@ class InvoiceController extends Controller
         $sortBy = $request->input('sort_by');
         $sortDir = $this->normalizeSortDir($request->input('sort_dir'));
         $sortApplied = $this->applyTableSort($query, [
-            'number'  => ['expr' => 'invoices.invoice_number'],
-            'matter'  => ['expr' => '(SELECT name FROM matters WHERE matters.id = invoices.matter_id)'],
-            'date'    => ['expr' => 'invoices.created_at'],
-            'due'     => ['expr' => 'invoices.due_date'],
-            'amount'  => ['expr' => 'invoices.total'],
-            'status'  => ['expr' => 'invoices.status'],
+            'number' => ['expr' => 'invoices.invoice_number'],
+            'matter' => ['expr' => '(SELECT name FROM matters WHERE matters.id = invoices.matter_id)'],
+            'date' => ['expr' => 'invoices.created_at'],
+            'due' => ['expr' => 'invoices.due_date'],
+            'amount' => ['expr' => 'invoices.total'],
+            'status' => ['expr' => 'invoices.status'],
         ], $sortBy, $sortDir);
         if (! $sortApplied) {
             $sortBy = null;
@@ -80,7 +83,7 @@ class InvoiceController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('invoice_number', 'like', "%{$search}%")
-                  ->orWhereHas('matter', fn($mq) => $mq->where('name', 'like', "%{$search}%"));
+                    ->orWhereHas('matter', fn ($mq) => $mq->where('name', 'like', "%{$search}%"));
             });
         }
 
@@ -139,8 +142,8 @@ class InvoiceController extends Controller
         ];
 
         $filterOptions = [
-            'matters' => \App\Models\Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
-            'users' => \App\Models\User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name']),
+            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
+            'users' => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name']),
         ];
 
         return Inertia::render('Billing/Index', [
@@ -205,12 +208,12 @@ class InvoiceController extends Controller
         $paymentTermsDays = (int) ($user->firm->payment_terms_days ?? 30);
 
         return Inertia::render('Billing/Create', [
-            'matters'           => $matters,
-            'unbilledTime'      => $unbilledTime,
-            'unbilledExpenses'  => $unbilledExpenses,
+            'matters' => $matters,
+            'unbilledTime' => $unbilledTime,
+            'unbilledExpenses' => $unbilledExpenses,
             'nextInvoiceNumber' => $this->getNextInvoiceNumber($firmId),
-            'firmVatRate'       => $firmVatRate,
-            'paymentTermsDays'  => $paymentTermsDays,
+            'firmVatRate' => $firmVatRate,
+            'paymentTermsDays' => $paymentTermsDays,
         ]);
     }
 
@@ -222,23 +225,23 @@ class InvoiceController extends Controller
         $firmId = $user->firm_id;
 
         $validated = $request->validate([
-            'matter_id'               => [
+            'matter_id' => [
                 'required', 'uuid',
                 Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId)),
             ],
-            'invoice_number'          => ['required', 'string', 'max:255'],
-            'due_date'                => 'required|date',
-            'issue_date'              => 'nullable|date',
-            'line_items'              => 'required|array|min:1',
-            'line_items.*.description'=> 'required|string|max:2000',
-            'line_items.*.quantity'   => 'required|numeric|min:0|max:100000',
-            'line_items.*.unit_rate'  => 'required|numeric|min:0|max:10000000',
-            'line_items.*.type'       => 'nullable|in:time,expense,fixed,fixed_fee',
-            'vat_rate'                => 'required|numeric|min:0|max:100',
-            'discount_amount'         => 'nullable|numeric|min:0',
-            'discount_reason'         => 'nullable|string|max:500',
-            'notes'                   => 'nullable|string|max:5000',
-            'action'                  => 'nullable|in:draft,send',
+            'invoice_number' => ['required', 'string', 'max:255'],
+            'due_date' => 'required|date',
+            'issue_date' => 'nullable|date',
+            'line_items' => 'required|array|min:1',
+            'line_items.*.description' => 'required|string|max:2000',
+            'line_items.*.quantity' => 'required|numeric|min:0|max:100000',
+            'line_items.*.unit_rate' => 'required|numeric|min:0|max:10000000',
+            'line_items.*.type' => 'nullable|in:time,expense,fixed,fixed_fee',
+            'vat_rate' => 'required|numeric|min:0|max:100',
+            'discount_amount' => 'nullable|numeric|min:0',
+            'discount_reason' => 'nullable|string|max:500',
+            'notes' => 'nullable|string|max:5000',
+            'action' => 'nullable|in:draft,send',
         ]);
 
         // Staff with financial access invoice only matters they can see —
@@ -250,7 +253,9 @@ class InvoiceController extends Controller
         // Linked unbilled records must belong to this firm + matter and not already be billed.
         foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'expenses']] as $field => [$model, $label]) {
             $ids = array_values(array_filter((array) $request->input($field, [])));
-            if (empty($ids)) continue;
+            if (empty($ids)) {
+                continue;
+            }
 
             $validCount = $model::whereIn('id', $ids)
                 ->where('firm_id', $firmId)
@@ -275,44 +280,44 @@ class InvoiceController extends Controller
             $lineItems = [];
 
             foreach ($validated['line_items'] as $item) {
-                $qty    = round((float) $item['quantity'], 2);
-                $rate   = round((float) $item['unit_rate'], 2);
+                $qty = round((float) $item['quantity'], 2);
+                $rate = round((float) $item['unit_rate'], 2);
                 $amount = round($qty * $rate, 2);
-                $vat    = round($amount * $vatRate / 100, 2);
+                $vat = round($amount * $vatRate / 100, 2);
 
                 $subtotal += $amount;
                 $vatAmount += $vat;
 
                 $lineItems[] = [
                     'description' => $item['description'],
-                    'quantity'    => $qty,
-                    'unit_rate'   => $rate,
-                    'amount'      => $amount,
-                    'vat_amount'  => $vat,
-                    'type'        => in_array($item['type'] ?? null, ['time', 'expense'], true) ? $item['type'] : 'fixed_fee',
+                    'quantity' => $qty,
+                    'unit_rate' => $rate,
+                    'amount' => $amount,
+                    'vat_amount' => $vat,
+                    'type' => in_array($item['type'] ?? null, ['time', 'expense'], true) ? $item['type'] : 'fixed_fee',
                 ];
             }
 
-            $subtotal       = round($subtotal, 2);
-            $vatAmount      = round($vatAmount, 2);
+            $subtotal = round($subtotal, 2);
+            $vatAmount = round($vatAmount, 2);
             $discountAmount = round(min((float) ($validated['discount_amount'] ?? 0), $subtotal + $vatAmount), 2);
-            $total          = round($subtotal + $vatAmount - $discountAmount, 2);
-            $action         = $validated['action'] ?? 'draft';
+            $total = round($subtotal + $vatAmount - $discountAmount, 2);
+            $action = $validated['action'] ?? 'draft';
 
             $invoice = Invoice::create([
-                'firm_id'         => $firmId,
-                'matter_id'       => $validated['matter_id'],
-                'invoice_number'  => $invoiceNumber,
-                'status'          => $action === 'send' ? 'sent' : 'draft',
-                'subtotal'        => $subtotal,
-                'vat_amount'      => $vatAmount,
-                'vat_rate'        => $vatRate,
-                'total'           => max(0, $total),
+                'firm_id' => $firmId,
+                'matter_id' => $validated['matter_id'],
+                'invoice_number' => $invoiceNumber,
+                'status' => $action === 'send' ? 'sent' : 'draft',
+                'subtotal' => $subtotal,
+                'vat_amount' => $vatAmount,
+                'vat_rate' => $vatRate,
+                'total' => max(0, $total),
                 'discount_amount' => $discountAmount,
                 'discount_reason' => $validated['discount_reason'] ?? null,
-                'due_date'        => $validated['due_date'],
-                'sent_at'         => $action === 'send' ? now() : null,
-                'notes'           => $validated['notes'] ?? null,
+                'due_date' => $validated['due_date'],
+                'sent_at' => $action === 'send' ? now() : null,
+                'notes' => $validated['notes'] ?? null,
             ]);
 
             foreach ($lineItems as $item) {
@@ -321,14 +326,14 @@ class InvoiceController extends Controller
 
             // Mark validated time entries as billed if selected
             $timeEntryIds = array_values(array_filter((array) $request->input('bill_time_entry_ids', [])));
-            if (!empty($timeEntryIds)) {
+            if (! empty($timeEntryIds)) {
                 TimeEntry::whereIn('id', $timeEntryIds)
                     ->update(['billed' => true, 'invoice_id' => $invoice->id]);
             }
 
             // Mark validated expenses as billed if selected
             $expenseIds = array_values(array_filter((array) $request->input('bill_expense_ids', [])));
-            if (!empty($expenseIds)) {
+            if (! empty($expenseIds)) {
                 Expense::whereIn('id', $expenseIds)
                     ->update(['billed' => true, 'invoice_id' => $invoice->id]);
             }
@@ -340,7 +345,7 @@ class InvoiceController extends Controller
             // Keep sequence in sync regardless of auto-roll
             $firm = Firm::lockForUpdate()->find($firmId);
             if ($firm) {
-                $prefix = ($firm->invoice_prefix ?: 'INV') . "-" . date('Y') . "-";
+                $prefix = ($firm->invoice_prefix ?: 'INV').'-'.date('Y').'-';
                 if (str_starts_with($invoiceNumber, $prefix)) {
                     $num = (int) substr($invoiceNumber, -4);
                     if ($num > $firm->invoice_sequence) {
@@ -392,7 +397,7 @@ class InvoiceController extends Controller
         return Inertia::render('Billing/Show', [
             'invoice' => array_merge($invoiceArray, [
                 'lineItems' => $invoice->lineItems->values()->toArray(),
-                'payments'  => $invoice->payments->values()->toArray(),
+                'payments' => $invoice->payments->values()->toArray(),
             ]),
         ]);
     }
@@ -403,7 +408,7 @@ class InvoiceController extends Controller
 
         $validated = $request->validate([
             'status' => 'sometimes|in:draft,sent,partial,paid,written_off,cancelled',
-            'notes'  => 'nullable|string|max:5000',
+            'notes' => 'nullable|string|max:5000',
         ]);
 
         // Guard rails: cancelled invoices are terminal; paid invoices cannot be reopened.
@@ -441,10 +446,10 @@ class InvoiceController extends Controller
         $maxAmount = $invoice->amount_outstanding;
 
         $validated = $request->validate([
-            'amount'  => ['required', 'numeric', 'min:0.01', 'max:' . $maxAmount],
-            'method'  => 'required|in:cash,cheque,bank_transfer,stripe_card,stripe_sepa',
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.$maxAmount],
+            'method' => 'required|in:cash,cheque,bank_transfer,stripe_card,stripe_sepa',
             'paid_at' => 'required|date',
-            'notes'   => 'nullable|string',
+            'notes' => 'nullable|string',
         ]);
 
         Payment::create([
@@ -482,7 +487,7 @@ class InvoiceController extends Controller
 
         activity()->causedBy(auth()->user())->performedOn($invoice)->withProperties([
             'invoice_number' => $invoice->invoice_number,
-            'total'          => $invoice->total,
+            'total' => $invoice->total,
         ])->log('invoice_deleted');
 
         $invoice->delete();
@@ -497,8 +502,8 @@ class InvoiceController extends Controller
 
         $validated = $request->validate([
             'recipient_email' => 'required|email',
-            'recipient_name'  => 'nullable|string|max:255',
-            'message'         => 'nullable|string|max:2000',
+            'recipient_name' => 'nullable|string|max:255',
+            'message' => 'nullable|string|max:2000',
         ]);
 
         $invoice->load(['matter', 'matter.contacts', 'lineItems']);
@@ -518,8 +523,8 @@ class InvoiceController extends Controller
             ]);
         }
 
-        $firm        = $request->user()->firm;
-        $clientName  = $validated['recipient_name']
+        $firm = $request->user()->firm;
+        $clientName = $validated['recipient_name']
                     ?? $invoice->matter?->contacts?->first()?->full_name
                     ?? $invoice->matter?->contacts?->first()?->name
                     ?? 'Valued Client';
@@ -544,8 +549,8 @@ class InvoiceController extends Controller
             // show the user a generic message.
             Log::warning('Invoice email failed', [
                 'invoice_id' => $invoice->id,
-                'recipient'  => $clientEmail,
-                'error'      => $e->getMessage(),
+                'recipient' => $clientEmail,
+                'error' => $e->getMessage(),
             ]);
 
             return back()->with('error', 'Failed to send email. Please try again or contact support.');
@@ -568,23 +573,23 @@ class InvoiceController extends Controller
 
         $lineItems = $invoice->lineItems;
         $bankDetails = [
-            'bank_name'           => $firm->bank_name,
-            'bank_account_name'   => $firm->bank_account_name,
-            'bank_sort_code'      => $firm->bank_sort_code,
+            'bank_name' => $firm->bank_name,
+            'bank_account_name' => $firm->bank_account_name,
+            'bank_sort_code' => $firm->bank_sort_code,
             'bank_account_number' => $firm->bank_account_number,
-            'bank_iban'           => $firm->bank_iban,
-            'bank_swift_code'     => $firm->bank_swift_code,
-            'payment_instructions'=> $firm->payment_instructions,
+            'bank_iban' => $firm->bank_iban,
+            'bank_swift_code' => $firm->bank_swift_code,
+            'payment_instructions' => $firm->payment_instructions,
         ];
 
         $pdf = Pdf::loadView('invoices.pdf', [
-            'invoice'       => $invoice,
-            'firm'          => $firm,
-            'clientName'    => $clientName,
+            'invoice' => $invoice,
+            'firm' => $firm,
+            'clientName' => $clientName,
             'clientContact' => $clientContact,
-            'lineItems'     => $lineItems,
-            'bankDetails'   => $bankDetails,
-            'logoPath'      => public_path('images/invoice/logo.png'),
+            'lineItems' => $lineItems,
+            'bankDetails' => $bankDetails,
+            'logoPath' => public_path('images/invoice/logo.png'),
             'signaturePath' => public_path('images/invoice/signature.png'),
         ])->setPaper('a4');
 
@@ -600,33 +605,35 @@ class InvoiceController extends Controller
         // never renders "already taken" (e.g. sequence stale after manual edits
         // or deletions). Handles >100 matters/invoices fine — just rolls 0002→0003.
         if ($firm) {
-            $prefix = ($firm->invoice_prefix ?: 'INV') . "-{$year}-";
+            $prefix = ($firm->invoice_prefix ?: 'INV')."-{$year}-";
             $seq = (int) ($firm->invoice_sequence ?? 0) + 1;
             // Also consider actual max in DB — sequence can lag if invoices were
             // created via seeder or before sequence existed.
             $maxDb = Invoice::where('firm_id', $firmId)
-                ->where('invoice_number', 'like', $prefix . '%')
+                ->where('invoice_number', 'like', $prefix.'%')
                 ->get(['invoice_number'])
                 ->map(fn ($inv) => (int) substr($inv->invoice_number, -4))
                 ->max();
             if ($maxDb !== null && $maxDb >= $seq) {
                 $seq = $maxDb + 1;
             }
-            $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
             while (Invoice::where('firm_id', $firmId)->where('invoice_number', $candidate)->exists()) {
                 $seq++;
-                $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
             }
+
             return $candidate;
         }
 
         $prefix = "INV-{$year}-";
         $seq = Invoice::where('firm_id', $firmId)->count() + 1;
-        $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
         while (Invoice::where('firm_id', $firmId)->where('invoice_number', $candidate)->exists()) {
             $seq++;
-            $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
         }
+
         return $candidate;
     }
 }

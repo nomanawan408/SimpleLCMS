@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Console\Commands\SendDeadlineNotifications;
 use App\Models\CalendarEvent;
-use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Invoice;
 use App\Models\Matter;
@@ -14,7 +12,6 @@ use App\Notifications\DocumentUploadedNotification;
 use App\Notifications\HearingDateApproachingNotification;
 use App\Notifications\InvoiceOverdueNotification;
 use App\Notifications\TaskAssignedNotification;
-use App\Notifications\TaskDueNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;

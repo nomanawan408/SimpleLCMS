@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Firm;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Gives every firm its own editable lawyer role.
@@ -42,7 +43,7 @@ class ProvisionsFirmRoles
         // is a firm's customization and is never overwritten on repeat calls.
         if ($role->permissions()->count() === 0) {
             $role->syncPermissions(DefaultRoles::LAWYER_PERMISSIONS);
-            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+            app()[PermissionRegistrar::class]->forgetCachedPermissions();
         }
 
         return $role->fresh();

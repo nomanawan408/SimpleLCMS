@@ -4,11 +4,12 @@ namespace Tests\Feature;
 
 use App\Exceptions\SraComplianceException;
 use App\Models\FinancialTransaction;
-use App\Models\LedgerPosting;
 use App\Models\Matter;
-use App\Models\TrustEntry;
 use App\Services\Accounting\LedgerService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -230,7 +231,7 @@ class LedgerTest extends TestCase
                 'narrative' => 'Intrusion', 'amount' => '10.00',
             ]);
             $this->fail('Expected lock to reject cross-firm matter.');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+        } catch (ModelNotFoundException) {
         }
 
         // Firm B sees a zero balance for firm A's matter, never its money.
@@ -268,13 +269,13 @@ class LedgerTest extends TestCase
 
         // Savepoint: Postgres aborts the whole transaction on an FK violation,
         // so contain the expected failure to prove nothing was deleted after.
-        \Illuminate\Support\Facades\DB::beginTransaction();
+        DB::beginTransaction();
         try {
             $matter->forceDelete();
-            \Illuminate\Support\Facades\DB::rollBack();
+            DB::rollBack();
             $this->fail('Expected FK restrict to block force delete.');
-        } catch (\Illuminate\Database\QueryException) {
-            \Illuminate\Support\Facades\DB::rollBack();
+        } catch (QueryException) {
+            DB::rollBack();
         }
 
         $this->assertNotSoftDeleted($matter);

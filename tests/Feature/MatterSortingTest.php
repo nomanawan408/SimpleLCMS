@@ -20,7 +20,7 @@ class MatterSortingTest extends TestCase
 
     private function assertSortedNames(User $user, array $params, array $expected): void
     {
-        $this->actingAsUser($user)->get('/matters?' . http_build_query($params))
+        $this->actingAsUser($user)->get('/matters?'.http_build_query($params))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where(
                 'matters.data',

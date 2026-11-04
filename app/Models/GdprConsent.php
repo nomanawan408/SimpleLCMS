@@ -12,6 +12,7 @@ class GdprConsent extends Model
     use BelongsToFirm, HasUuids;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -21,11 +22,18 @@ class GdprConsent extends Model
     protected function casts(): array
     {
         return [
-            'given_at'     => 'datetime',
+            'given_at' => 'datetime',
             'withdrawn_at' => 'datetime',
         ];
     }
 
-    public function firm(): BelongsTo { return $this->belongsTo(Firm::class); }
-    public function contact(): BelongsTo { return $this->belongsTo(Contact::class); }
+    public function firm(): BelongsTo
+    {
+        return $this->belongsTo(Firm::class);
+    }
+
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
+    }
 }

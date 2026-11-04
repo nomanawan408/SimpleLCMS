@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 class BackfillMatterNumbers extends Command
 {
     protected $signature = 'matters:backfill {--start=1000 : Starting suffix e.g. 1000 for 01000} {--dry-run : Show what would change without saving} {--firm= : Only backfill this firm_id}';
+
     protected $description = 'Backfill matter_numbers to be globally sequential per firm, starting at given suffix (default 01000). Keeps date+initials prefix.';
 
     public function handle(): int
@@ -23,6 +24,7 @@ class BackfillMatterNumbers extends Command
 
         if ($firms->isEmpty()) {
             $this->error('No firms found.');
+
             return 1;
         }
 
@@ -36,6 +38,7 @@ class BackfillMatterNumbers extends Command
 
             if ($matters->isEmpty()) {
                 $this->line('  No matters.');
+
                 continue;
             }
 
@@ -45,10 +48,11 @@ class BackfillMatterNumbers extends Command
                 $newSuffix = str_pad($start + $idx, 5, '0', STR_PAD_LEFT);
                 $pos = strrpos($m->matter_number, '-');
                 $prefix = $pos === false ? $m->matter_number : substr($m->matter_number, 0, $pos);
-                $newNumber = $prefix . '-' . $newSuffix;
+                $newNumber = $prefix.'-'.$newSuffix;
 
                 if ($m->matter_number === $newNumber) {
                     $this->line("  Keep {$m->matter_number} | {$m->name}");
+
                     continue;
                 }
 
@@ -56,10 +60,11 @@ class BackfillMatterNumbers extends Command
                 $exists = Matter::withTrashed()->where('firm_id', $firm->id)->where('matter_number', $newNumber)->where('id', '!=', $m->id)->exists();
                 if ($exists) {
                     $this->error("  Collision: {$newNumber} already exists, skipping {$m->matter_number}");
+
                     continue;
                 }
 
-                $this->line("  {$m->matter_number} -> {$newNumber} | {$m->name}" . ($dryRun ? ' [dry-run]' : ''));
+                $this->line("  {$m->matter_number} -> {$newNumber} | {$m->name}".($dryRun ? ' [dry-run]' : ''));
 
                 if (! $dryRun) {
                     $m->matter_number = $newNumber;
@@ -71,7 +76,7 @@ class BackfillMatterNumbers extends Command
         if ($dryRun) {
             $this->warn('Dry run — no changes saved. Remove --dry-run to apply.');
         } else {
-            $this->info('Done. Future matters will auto-continue from max suffix +1 (now >= '.str_pad($start,5,'0',STR_PAD_LEFT).').');
+            $this->info('Done. Future matters will auto-continue from max suffix +1 (now >= '.str_pad($start, 5, '0', STR_PAD_LEFT).').');
         }
 
         return 0;

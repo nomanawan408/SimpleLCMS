@@ -2,6 +2,7 @@
 
 namespace App\Rules;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\Permission\Models\Role;
@@ -39,7 +40,7 @@ class AssignableRole implements ValidationRule
      */
     public const GRANTABLE_ROLES = ['lawyer', 'firm_admin'];
 
-    public function __construct(private readonly ?\App\Models\User $actor) {}
+    public function __construct(private readonly ?User $actor) {}
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {

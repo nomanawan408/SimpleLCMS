@@ -6,9 +6,9 @@ use App\Models\Firm;
 use App\Models\Invoice;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Mail\Mailables\Address;
 use Illuminate\Queue\SerializesModels;
 
 class InvoiceMail extends Mailable
@@ -37,22 +37,22 @@ class InvoiceMail extends Mailable
     {
         $lineItems = $this->invoice->lineItems;
         $bankDetails = [
-            'bank_name'           => $this->firm->bank_name,
-            'bank_account_name'   => $this->firm->bank_account_name,
-            'bank_sort_code'      => $this->firm->bank_sort_code,
+            'bank_name' => $this->firm->bank_name,
+            'bank_account_name' => $this->firm->bank_account_name,
+            'bank_sort_code' => $this->firm->bank_sort_code,
             'bank_account_number' => $this->firm->bank_account_number,
-            'bank_iban'           => $this->firm->bank_iban,
-            'bank_swift_code'     => $this->firm->bank_swift_code,
-            'payment_instructions'=> $this->firm->payment_instructions,
+            'bank_iban' => $this->firm->bank_iban,
+            'bank_swift_code' => $this->firm->bank_swift_code,
+            'payment_instructions' => $this->firm->payment_instructions,
         ];
 
         return new Content(
             view: 'emails.invoice',
             with: [
-                'invoice'     => $this->invoice,
-                'firm'        => $this->firm,
-                'clientName'  => $this->clientName,
-                'lineItems'   => $lineItems,
+                'invoice' => $this->invoice,
+                'firm' => $this->firm,
+                'clientName' => $this->clientName,
+                'lineItems' => $lineItems,
                 'bankDetails' => $bankDetails,
             ],
         );

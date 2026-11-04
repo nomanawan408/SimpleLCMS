@@ -20,7 +20,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email'    => ['required', 'string', 'email'],
+            'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
         ];
     }
@@ -35,7 +35,7 @@ class LoginRequest extends FormRequest
             $user = User::where('email', $this->email)->first();
             if ($user) {
                 $count = $user->failed_login_count + 1;
-                $data  = ['failed_login_count' => $count];
+                $data = ['failed_login_count' => $count];
                 if ($count >= 10) {
                     $data['locked_until'] = now()->addHours(24);
                 }
@@ -71,6 +71,6 @@ class LoginRequest extends FormRequest
 
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')) . '|' . $this->ip());
+        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
     }
 }

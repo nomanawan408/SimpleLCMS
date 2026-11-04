@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Matter;
+use App\Models\Task;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -52,7 +53,7 @@ class FeeReminderTest extends TestCase
             'priority' => 'medium',
         ]);
 
-        $task = \App\Models\Task::find($taskId);
+        $task = Task::find($taskId);
         $this->assertTrue(
             $task->due_date->isSameDay(now()->addDays(28)),
             'Fee reminder should default to 28 days out.'
