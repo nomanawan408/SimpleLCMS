@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Mail\InvoiceMail;
+use App\Mail\InvoiceReminderMail;
 use App\Models\Contact;
 use App\Models\Invoice;
+use App\Models\InvoiceEmail;
 use App\Models\Matter;
 use App\Support\InvoicePdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -105,5 +108,45 @@ class InvoicePdfTemplateTest extends TestCase
 
         // And it renders to a real PDF
         $this->assertStringStartsWith('%PDF', InvoicePdf::output($invoice, $firm));
+    }
+
+    public function test_email_templates_use_the_new_design(): void
+    {
+        [$firm, $invoice] = $this->clientWorld();
+        $invoice->load(['matter.contacts', 'lineItems', 'firm']);
+
+        $invoiceHtml = (new InvoiceMail($invoice, $firm, 'abcdd', 'ada@example.com', 'Please pay by bank transfer.'))->render();
+        $reminderHtml = (new InvoiceReminderMail($invoice, $firm, 'abcdd', 'ada@example.com', InvoiceEmail::TYPE_REMINDER_OVERDUE_7))->render();
+
+        foreach ([$invoiceHtml, $reminderHtml] as $html) {
+            // New client design
+            $this->assertStringContainsString('#b02a30', $html);
+            $this->assertStringContainsString('>INVOICE<', $html);
+            $this->assertStringContainsString('Delivered via email', $html);
+            $this->assertStringContainsString('Payment due on receipt of invoice', $html);
+            $this->assertStringContainsString('trading style of Godwin-Austen Ltd', $html);
+            $this->assertStringContainsString('#e3bcbc', $html);
+
+            // Old teal design must be gone
+            $this->assertStringNotContainsString('#006B64', $html);
+            $this->assertStringNotContainsString('linear-gradient', $html);
+            $this->assertStringNotContainsString('Due Date', $html);
+            $this->assertStringNotContainsString('Payment by Bank Transfer', $html);
+        }
+
+        // Invoice email mirrors the PDF items/totals exactly
+        $this->assertStringContainsString('>Hours<', $invoiceHtml);
+        $this->assertStringContainsString('0.07', $invoiceHtml);
+        $this->assertStringContainsString('£250.00', $invoiceHtml);
+        $this->assertStringContainsString('>TOTAL<', $invoiceHtml);
+        $this->assertStringNotContainsString('Subtotal', $invoiceHtml);
+        $this->assertStringNotContainsString('Qty / Hours', $invoiceHtml);
+        $this->assertStringContainsString('Please pay by bank transfer.', $invoiceHtml);
+
+        // Reminder keeps its overdue wording in the new frame; with nothing
+        // paid yet the amount row is labelled TOTAL (as in the PDF).
+        $this->assertStringContainsString('days overdue', $reminderHtml);
+        $this->assertStringContainsString('>TOTAL<', $reminderHtml);
+        $this->assertStringContainsString('£20.00', $reminderHtml);
     }
 }

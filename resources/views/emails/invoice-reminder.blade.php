@@ -5,19 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Payment reminder — {{ $invoice->invoice_number }}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+<body style="margin: 0; padding: 0; background-color: #f0f0f0; font-family: Helvetica, Arial, sans-serif; color: #222222;">
 @php
     $matterName = $invoice->matter->name ?? 'your matter';
-    $dueLabel = $invoice->due_date ? $invoice->due_date->format('d M Y') : 'receipt';
-
-    $heading = match ($kind) {
-        \App\Models\InvoiceEmail::TYPE_REMINDER_DUE_SOON => 'Invoice due soon',
-        \App\Models\InvoiceEmail::TYPE_REMINDER_DUE_TODAY => 'Invoice due today',
-        \App\Models\InvoiceEmail::TYPE_REMINDER_OVERDUE_7,
-        \App\Models\InvoiceEmail::TYPE_REMINDER_OVERDUE_14,
-        \App\Models\InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => 'Invoice overdue',
-        default => 'Payment reminder',
-    };
+    $dueLabel = $invoice->due_date ? $invoice->due_date->format('d.m.Y') : 'receipt';
 
     $intro = match ($kind) {
         \App\Models\InvoiceEmail::TYPE_REMINDER_DUE_SOON => "This is a friendly reminder that invoice {$invoice->invoice_number} for {$matterName} is due on {$dueLabel}.",
@@ -27,173 +18,178 @@
         \App\Models\InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => "Invoice {$invoice->invoice_number} for {$matterName} was due on {$dueLabel} and is now {$daysOverdue} days overdue.",
         default => "This is a reminder that invoice {$invoice->invoice_number} for {$matterName} is still awaiting payment.",
     };
+
+    $addrLines = array_filter([
+        $firm->address_line1,
+        $firm->address_line2,
+        trim(implode(' ', array_filter([$firm->city, $firm->postcode]))),
+        $firm->county,
+    ]);
+
+    $contactLines = array_filter([$firm->phone, $firm->email, $firm->website]);
+
+    $clientContact = $invoice->clientContact();
+    $clientAddr = is_array($clientContact?->address ?? null) ? $clientContact->address : [];
+    $clientLines = array_filter([
+        $clientAddr['line1'] ?? null,
+        $clientAddr['line2'] ?? null,
+        trim((($clientAddr['city'] ?? '') . ' ' . ($clientAddr['postcode'] ?? ''))),
+        $clientAddr['country'] ?? null,
+    ]);
+
+    $hasBankDetails = collect($bankDetails)->filter()->isNotEmpty();
+
+    $logoUrl = null;
+    if ($firm->logo_path) {
+        $logoUrl = \Illuminate\Support\Str::startsWith($firm->logo_path, 'http')
+            ? $firm->logo_path
+            : (file_exists(public_path('storage/' . $firm->logo_path))
+                ? asset('storage/' . $firm->logo_path)
+                : null);
+    }
+
+    $legalFooter = null;
+    if ($firm->company_number) {
+        $legalEntity = $bankDetails['bank_account_name'] ?: $firm->name;
+        $legalFooter = $firm->name . ' is a trading style of ' . $legalEntity
+            . ', a company registered in England and Wales under company registration number '
+            . $firm->company_number;
+        if (count($addrLines)) {
+            $legalFooter .= ', with the registered office at ' . implode(', ', $addrLines);
+        }
+        $legalFooter .= '.';
+        if ($firm->sra_number) {
+            $legalFooter .= ' Authorised and regulated by the Solicitors Regulation Authority (SRA) under authorisation number '
+                . $firm->sra_number . '.';
+        }
+    }
 @endphp
-    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f5f5; padding: 20px 0;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0f0f0; padding: 24px 12px;">
         <tr>
             <td align="center">
-                <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
-
-                    <!-- Header -->
+                <table width="640" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border: 1px dotted #8a8a8a;">
                     <tr>
-                        <td style="background: linear-gradient(135deg, #003837 0%, #006B64 100%); padding: 30px 40px;">
-                            <h1 style="margin: 0; color: #ffffff; font-size: 20px; font-weight: 700;">{{ $firm->name }}</h1>
-                            <p style="margin: 4px 0 0; color: rgba(255,255,255,0.7); font-size: 13px;">{{ $heading }} · Invoice {{ $invoice->invoice_number }}</p>
-                        </td>
-                    </tr>
-
-                    <!-- Greeting -->
-                    <tr>
-                        <td style="padding: 30px 40px 20px;">
-                            <p style="margin: 0 0 16px; font-size: 15px; color: #333;">Dear {{ $clientName }},</p>
-                            <p style="margin: 0; font-size: 14px; color: #555; line-height: 1.6;">{{ $intro }}</p>
-                        </td>
-                    </tr>
-
-                    @if($customMessage)
-                    <tr>
-                        <td style="padding: 0 40px 20px;">
-                            <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border-left: 3px solid #006B64; border-radius: 4px;">
+                        <td style="padding: 18px 20px 0;">
+                            <table width="100%" cellpadding="0" cellspacing="0">
                                 <tr>
-                                    <td style="padding: 14px 18px; font-size: 13px; color: #334155; line-height: 1.6;">
+                                    <td width="150" valign="top">
+                                        @if($logoUrl)
+                                            <img src="{{ $logoUrl }}" alt="{{ $firm->name }}" width="118" style="display: block; max-width: 118px; border: 0;">
+                                        @else
+                                            <div style="font-size: 16pt; font-weight: bold; color: #b02a30; line-height: 1.2;">
+                                                {{ $firm->name }}
+                                                @if($firm->sra_number)<div style="font-size: 9pt; font-weight: normal; color: #555555; letter-spacing: 1px; text-transform: uppercase; margin-top: 3px;">SRA {{ $firm->sra_number }}</div>@endif
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td valign="top" style="font-size: 13px; color: #222222; line-height: 1.5;">
+                                        @foreach($addrLines as $line){{ $line }}<br>@endforeach
+                                        @if(count($addrLines) && count($contactLines))<br>@endif
+                                        @foreach($contactLines as $line){{ $line }}<br>@endforeach
+                                    </td>
+                                    <td width="180" valign="top" align="right">
+                                        <div style="font-size: 25pt; font-weight: bold; color: #b02a30; letter-spacing: 1px; margin-bottom: 10px;">INVOICE</div>
+                                        <div style="font-size: 13px; color: #444444; line-height: 1.5;">
+                                            INVOICE: <span style="color: #1a5a8a;">{{ $invoice->invoice_number }}</span><br>
+                                            DATE: {{ $invoice->created_at->format('d.m.Y') }}
+                                        </div>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <div style="border-top: 1px dotted #8a8a8a; margin-top: 12px;"></div>
+
+                            <table width="100%" cellpadding="0" cellspacing="0" style="margin-top: 4px;">
+                                <tr>
+                                    <td width="50%" valign="top" style="padding: 10px 14px 12px 2px; font-size: 14px; line-height: 1.5;">
+                                        <div style="font-weight: bold; color: #b02a30; margin-bottom: 3px;">TO:</div>
+                                        {{ $clientContact?->getFullNameAttribute() ?: $clientName }}<br>
+                                        @foreach($clientLines as $line){{ $line }}<br>@endforeach
+                                        <span style="font-style: italic; text-decoration: underline;">Delivered via email</span>
+                                    </td>
+                                    <td width="50%" valign="top" style="padding: 10px 2px 12px 14px; border-left: 1px dotted #8a8a8a; font-size: 14px; line-height: 1.5;">
+                                        <div style="font-weight: bold; color: #b02a30; margin-bottom: 3px;">FOR:</div>
+                                        Advice re {{ $matterName }}<br>
+                                        @if($invoice->matter?->matter_number)Our ref: {{ $invoice->matter->matter_number }}<br>@endif
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <div style="border-top: 1px dotted #8a8a8a;"></div>
+
+                            <p style="margin: 16px 0 0; font-size: 14px; line-height: 1.6;">Dear {{ $clientName }},</p>
+                            <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6;">{{ $intro }}</p>
+
+                            @if($customMessage)
+                            <table width="100%" cellpadding="0" cellspacing="0" style="margin-top: 14px; border-left: 3px solid #b02a30; background-color: #fafafa;">
+                                <tr>
+                                    <td style="padding: 12px 16px; font-size: 13px; color: #333333; line-height: 1.6;">
                                         {!! nl2br(e($customMessage)) !!}
                                     </td>
                                 </tr>
                             </table>
-                        </td>
-                    </tr>
-                    @endif
+                            @endif
 
-                    <!-- Summary -->
-                    <tr>
-                        <td style="padding: 0 40px 20px;">
-                            <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <!-- Totals -->
+                            <table width="260" cellpadding="0" cellspacing="0" align="right" style="border-collapse: collapse; margin-top: 18px;">
+                                @if($amountPaid > 0)
                                 <tr>
-                                    <td style="padding: 20px;">
-                                        <table width="100%" cellpadding="0" cellspacing="0">
-                                            <tr>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Invoice Number</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right; font-weight: 600;">{{ $invoice->invoice_number }}</td>
-                                            </tr>
-                                            <tr>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Matter</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right;">{{ $matterName }}</td>
-                                            </tr>
-                                            <tr>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Due Date</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right; font-weight: 600;">{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : 'On receipt' }}</td>
-                                            </tr>
-                                            @if($amountPaid > 0)
-                                            <tr>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Invoice Total</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right;">£{{ number_format((float) $invoice->total, 2) }}</td>
-                                            </tr>
-                                            <tr>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Paid to date</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #166534; text-align: right;">-£{{ number_format($amountPaid, 2) }}</td>
-                                            </tr>
-                                            @endif
-                                            <tr>
-                                                <td colspan="2" style="padding: 8px 0; border-bottom: 1px solid #e2e8f0;"></td>
-                                            </tr>
-                                            <tr>
-                                                <td style="padding: 8px 0; font-size: 15px; color: #1e293b; font-weight: 700;">Amount Outstanding</td>
-                                                <td style="padding: 8px 0; font-size: 18px; color: {{ $isOverdue ? '#b91c1c' : '#006B64' }}; text-align: right; font-weight: 800;">£{{ number_format($amountOutstanding, 2) }}</td>
-                                            </tr>
-                                        </table>
-                                    </td>
+                                    <td style="padding: 4px 8px; font-size: 13px;">TOTAL</td>
+                                    <td align="right" style="padding: 4px 8px; font-size: 13px;">£{{ number_format((float) $invoice->total, 2) }}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 4px 8px; font-size: 13px;">Paid to date</td>
+                                    <td align="right" style="padding: 4px 8px; font-size: 13px;">-£{{ number_format($amountPaid, 2) }}</td>
+                                </tr>
+                                @endif
+                                <tr>
+                                    <td style="padding: 6px 8px; font-size: 14px; font-weight: bold; color: #b02a30; border-top: 1px dotted #8a8a8a; border-bottom: 1px dotted #8a8a8a;">{{ $amountPaid > 0 ? 'OUTSTANDING' : 'TOTAL' }}</td>
+                                    <td align="right" style="padding: 6px 8px; font-size: 14px; font-weight: bold; color: #b02a30; border-top: 1px dotted #8a8a8a; border-bottom: 1px dotted #8a8a8a;">£{{ number_format($amountOutstanding, 2) }}</td>
                                 </tr>
                             </table>
-                        </td>
-                    </tr>
+                            <div style="clear: both;"></div>
 
-                    <!-- Bank Details -->
-                    @if($bankDetails['bank_name'] || $bankDetails['bank_iban'] || $bankDetails['bank_account_number'])
-                    <tr>
-                        <td style="padding: 0 40px 20px;">
-                            <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0fdf4; border-radius: 8px; border: 1px solid #bbf7d0;">
-                                <tr>
-                                    <td style="padding: 20px;">
-                                        <p style="margin: 0 0 12px; font-size: 14px; color: #166534; font-weight: 700;">Payment by Bank Transfer</p>
-                                        <table width="100%" cellpadding="0" cellspacing="0">
-                                            @if($bankDetails['bank_name'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563; width: 130px;">Bank</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_name'] }}</td>
-                                            </tr>
-                                            @endif
-                                            @if($bankDetails['bank_account_name'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">Account Name</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_account_name'] }}</td>
-                                            </tr>
-                                            @endif
-                                            @if($bankDetails['bank_sort_code'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">Sort Code</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_sort_code'] }}</td>
-                                            </tr>
-                                            @endif
-                                            @if($bankDetails['bank_account_number'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">Account Number</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_account_number'] }}</td>
-                                            </tr>
-                                            @endif
-                                            @if($bankDetails['bank_iban'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">IBAN</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_iban'] }}</td>
-                                            </tr>
-                                            @endif
-                                            @if($bankDetails['bank_swift_code'])
-                                            <tr>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">SWIFT/BIC</td>
-                                                <td style="padding: 4px 0; font-size: 12px; color: #1e293b; font-weight: 600;">{{ $bankDetails['bank_swift_code'] }}</td>
-                                            </tr>
-                                            @endif
-                                        </table>
-                                        @if($bankDetails['payment_instructions'])
-                                        <p style="margin: 12px 0 0; font-size: 11px; color: #4b5563; font-style: italic; border-top: 1px solid #bbf7d0; padding-top: 10px;">
-                                            {!! nl2br(e($bankDetails['payment_instructions'])) !!}
-                                        </p>
-                                        @endif
-                                    </td>
-                                </tr>
-                            </table>
-                        </td>
-                    </tr>
-                    @endif
+                            <p style="margin: 14px 0 0; font-size: 13px;">
+                                <strong style="color: #b02a30;">Payment Terms:</strong> Payment due on receipt of invoice
+                            </p>
 
-                    <!-- Closing -->
-                    <tr>
-                        <td style="padding: 20px 40px 30px; border-top: 1px solid #f1f5f9;">
-                            <p style="margin: 0 0 8px; font-size: 13px; color: #555;">
+                            @if($hasBankDetails)
+                            <div style="border-top: 1px dotted #8a8a8a; margin-top: 14px; padding-top: 12px; font-size: 14px;">
+                                <div style="font-size: 15px; font-weight: bold;">Please make bank transfers to (preferred):</div>
+                                <div style="margin-top: 8px; line-height: 1.6;">
+                                    @if($bankDetails['bank_account_name'])<div style="font-weight: bold; color: #b02a30;">{{ $bankDetails['bank_account_name'] }}</div>@endif
+                                    @if($bankDetails['bank_name'])<div>Bank Name: {{ $bankDetails['bank_name'] }}</div>@endif
+                                    @if($bankDetails['bank_sort_code'])<div>Sort Code: {{ $bankDetails['bank_sort_code'] }}</div>@endif
+                                    @if($bankDetails['bank_account_number'])<div>Account No: {{ $bankDetails['bank_account_number'] }}</div>@endif
+                                    @if($bankDetails['bank_swift_code'])<div>SWIFT BIC: {{ $bankDetails['bank_swift_code'] }}</div>@endif
+                                    @if($bankDetails['bank_iban'])<div>IBAN: {{ $bankDetails['bank_iban'] }}</div>@endif
+                                    @if($bankDetails['payment_instructions'])<div style="margin-top: 8px; font-size: 12px;">{!! nl2br(e($bankDetails['payment_instructions'])) !!}</div>@endif
+                                </div>
+                                <div style="font-weight: bold; color: #b02a30; margin-top: 14px;">IMPORTANT</div>
+                                <div style="font-size: 13px; margin-top: 4px;">Please include the invoice number(s) when transferring funds to assist us in identifying the payment.</div>
+                            </div>
+                            @endif
+
+                            <p style="margin: 18px 0 0; font-size: 13px; line-height: 1.6;">
                                 A copy of the invoice is attached. If you have already made payment, please disregard this reminder — and thank you.
                             </p>
-                            <p style="margin: 0; font-size: 13px; color: #555;">
-                                Kind regards,<br>
-                                <strong>{{ $firm->name }}</strong>
+                            <p style="margin: 10px 0 0; font-size: 13px; line-height: 1.6;">
+                                Kind regards,<br><strong>{{ $firm->name }}</strong>
                             </p>
                         </td>
                     </tr>
-
-                    <!-- Firm Footer -->
                     <tr>
-                        <td style="background-color: #f8fafc; padding: 20px 40px; border-top: 1px solid #e2e8f0;">
-                            <p style="margin: 0; font-size: 11px; color: #94a3b8; text-align: center; line-height: 1.6;">
-                                {{ $firm->name }}
-                                @if($firm->address_line1) | {{ $firm->address_line1 }}@endif
-                                @if($firm->city), {{ $firm->city }}@endif
-                                @if($firm->postcode) {{ $firm->postcode }}@endif
-                                @if($firm->phone) | {{ $firm->phone }}@endif
-                                @if($firm->email) | {{ $firm->email }}@endif
-                                @if($firm->company_number)<br>Company No: {{ $firm->company_number }}@endif
-                                @if($firm->vat_number) | VAT No: {{ $firm->vat_number }}@endif
-                                @if($firm->sra_number) | SRA: {{ $firm->sra_number }}@endif
-                            </p>
+                        <td style="background-color: #e3bcbc; padding: 12px 20px; font-size: 10px; color: #5a2b2b; text-align: center; line-height: 1.5;">
+                            @if($legalFooter)
+                                {{ $legalFooter }}
+                            @else
+                                {{ $firm->name }}@if(count($addrLines)) · {{ implode(', ', $addrLines) }}@endif
+                                @if($firm->company_number)<br>Registered in England and Wales under company number {{ $firm->company_number }}.@endif
+                                @if($firm->sra_number) Authorised and regulated by the Solicitors Regulation Authority (SRA) under number {{ $firm->sra_number }}.@endif
+                                @if($firm->vat_number) VAT No: {{ $firm->vat_number }}.@endif
+                            @endif
                         </td>
                     </tr>
-
                 </table>
             </td>
         </tr>
