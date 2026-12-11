@@ -11,6 +11,12 @@
         body { font-family: Helvetica, Arial, sans-serif; color: #222222; font-size: 10.5pt; line-height: 1.45; }
         .brand { color: #b02a30; }
         .frame { border: 1px dotted #8a8a8a; padding: 14px 16px; }
+        /* Full-page stretch (page 1): header at the top, footer band pinned
+           to the bottom of the A4 frame, content flows between them.
+           A4 content height at 26px page margins ≈ 1070px; 1060px leaves
+           rounding headroom so the frame never spills to a blank page. */
+        .frame-full { position: relative; height: 1060px; }
+        .frame-full .footer-band { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 -16px -14px -16px; }
         table.layout { width: 100%; border-collapse: collapse; }
         table.layout td { vertical-align: top; }
 
@@ -169,7 +175,7 @@
 @endphp
 
     {{-- ══════════ PAGE 1 ══════════ --}}
-    <div class="frame">
+    <div class="frame frame-full">
         <table class="layout">
             <tr>
                 <td class="logo-cell">
