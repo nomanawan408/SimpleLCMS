@@ -112,6 +112,7 @@ export default function ShowInvoice({ invoice }: Props) {
         || hasPermission(auth.user?.permissions, 'manage_finances');
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [emailOpen, setEmailOpen] = useState(false);
+    const [historyOpen, setHistoryOpen] = useState(false);
     const { data, setData, post, processing, errors, reset } = useForm({
         amount:  String(invoice.amount_outstanding ?? invoice.total ?? 0),
         method:  'bank_transfer',
@@ -246,6 +247,15 @@ export default function ShowInvoice({ invoice }: Props) {
                         </Link>
                     </Button>
                     <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)} className="gap-2">
+                            <History className="h-4 w-4" />
+                            Payment History
+                            {payments.length > 0 && (
+                                <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                                    {payments.length}
+                                </span>
+                            )}
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => window.print()}>
                             <Printer className="h-4 w-4 mr-2" />
                             Print
@@ -381,30 +391,6 @@ export default function ShowInvoice({ invoice }: Props) {
                                 )}
                             </div>
                         </div>
-
-                        {/* Payments */}
-                        {payments.length > 0 && (
-                            <>
-                                <Separator />
-                                <div>
-                                    <p className="text-sm font-semibold mb-3">Payment History</p>
-                                    <div className="space-y-2">
-                                        {payments.map(payment => (
-                                            <div key={payment.id} className="flex justify-between items-center p-3 bg-success/5 border border-success/20 rounded-md">
-                                                <div>
-                                                    <p className="text-sm font-medium">{formatDate(payment.paid_at)} · {METHOD_LABELS[payment.method] ?? payment.method.replace(/_/g, ' ')}</p>
-                                                    {payment.notes && <p className="text-xs text-muted-foreground">{payment.notes}</p>}
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-success tabular-nums">{formatCurrency(Number(payment.amount))}</span>
-                                                    <CheckCircle className="h-4 w-4 text-success" />
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </>
-                        )}
 
                         {/* Notes */}
                         {invoice.notes && (
@@ -607,9 +593,70 @@ export default function ShowInvoice({ invoice }: Props) {
                     </DialogContent>
                 </Dialog>
 
+                {/* Payment History Modal (opened from the topbar button) */}
+                <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+                    <DialogContent className="max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-lg">
+                                <History className="h-5 w-5 text-primary" />
+                                Payment History
+                            </DialogTitle>
+                            <DialogDescription>
+                                Payments recorded against invoice {invoice.invoice_number}
+                                {payments.length > 0 && (
+                                    <> · Total paid {formatCurrency(totalPaid)} · Outstanding {formatCurrency(outstanding)}</>
+                                )}
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {payments.length > 0 ? (
+                            <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
+                                {[...payments]
+                                    .sort((a, b) => +new Date(b.paid_at) - +new Date(a.paid_at))
+                                    .map(payment => (
+                                        <div key={payment.id} className="flex justify-between items-center p-3 bg-success/5 border border-success/20 rounded-md">
+                                            <div>
+                                                <p className="text-sm font-medium">{formatDate(payment.paid_at)} · {METHOD_LABELS[payment.method] ?? payment.method.replace(/_/g, ' ')}</p>
+                                                {payment.notes && <p className="text-xs text-muted-foreground">{payment.notes}</p>}
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-bold text-success tabular-nums">{formatCurrency(Number(payment.amount))}</span>
+                                                <CheckCircle className="h-4 w-4 text-success" />
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
+                        ) : (
+                            <div className="py-8 text-center">
+                                <CreditCard className="mx-auto h-8 w-8 text-muted-foreground" />
+                                <p className="mt-3 text-sm font-medium">No payments recorded yet</p>
+                                <p className="mt-1 text-xs text-muted-foreground">Payments you record against this invoice will appear here.</p>
+                            </div>
+                        )}
+
+                        <DialogFooter className="gap-2 pt-2">
+                            <Button type="button" variant="outline" className="rounded-lg" onClick={() => setHistoryOpen(false)}>Close</Button>
+                            {canPayment && (
+                                <Button
+                                    type="button"
+                                    className="gap-2"
+                                    onClick={() => {
+                                        setHistoryOpen(false);
+                                        setPaymentOpen(true);
+                                        setTimeout(() => document.getElementById('record-payment-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+                                    }}
+                                >
+                                    <CreditCard className="h-4 w-4" />
+                                    Record Payment
+                                </Button>
+                            )}
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
                 {/* Record Payment Form */}
                 {paymentOpen && (
-                    <Card className="surface-card mb-6">
+                    <Card id="record-payment-form" className="surface-card mb-6">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-base">Record Payment</CardTitle>
                         </CardHeader>
