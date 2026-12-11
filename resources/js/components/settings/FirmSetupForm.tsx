@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,31 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         put('/admin/firm');
+    };
+
+    // Firm logo: uploaded separately so it saves immediately and the new
+    // logo replaces the one printed on invoices (PDF + email).
+    const logoForm = useForm<{ logo: File | null; remove_logo: boolean }>({
+        logo: null,
+        remove_logo: false,
+    });
+    const [logoPreview, setLogoPreview] = useState<string | null>(null);
+    const existingLogoUrl = firm.logo_path
+        ? (firm.logo_path.startsWith('http') ? firm.logo_path : `/storage/${firm.logo_path}`)
+        : null;
+
+    const submitLogo = (e: React.FormEvent) => {
+        e.preventDefault();
+        // Multipart booleans must be 0/1, not "true"/"false" strings.
+        logoForm.transform((d) => ({ ...d, remove_logo: d.remove_logo ? 1 : 0 }));
+        logoForm.put('/admin/firm', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                logoForm.reset('logo', 'remove_logo');
+                setLogoPreview(null);
+            },
+        });
     };
                 return (
         <>
@@ -296,6 +322,64 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                             {processing ? 'Saving…' : 'Save changes'}
                         </Button>
                     </div>
+                </form>
+
+                {/* Firm logo (shown on invoice PDF + emails) */}
+                <form onSubmit={submitLogo} className="space-y-6">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Firm Logo (invoice header)</CardTitle>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                Uploaded logo replaces the one printed on every invoice PDF and email.
+                                PNG, JPG or WebP, up to 2&nbsp;MB.
+                            </p>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="flex items-start gap-4">
+                                {(logoPreview ?? existingLogoUrl) && (
+                                    <img
+                                        src={logoPreview ?? existingLogoUrl ?? undefined}
+                                        alt="Firm logo"
+                                        className="h-20 w-20 rounded-full border object-contain bg-white"
+                                    />
+                                )}
+                                <div className="space-y-2">
+                                    <Label htmlFor="firm_logo">Upload logo</Label>
+                                    <Input
+                                        id="firm_logo"
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp"
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0] ?? null;
+                                            logoForm.setData('logo', file);
+                                            setLogoPreview(file ? URL.createObjectURL(file) : null);
+                                        }}
+                                    />
+                                    {logoForm.errors.logo && <p className="text-xs text-destructive">{logoForm.errors.logo}</p>}
+                                    {!logoForm.data.logo && existingLogoUrl && (
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                id="remove_logo"
+                                                type="checkbox"
+                                                className="h-4 w-4 rounded accent-primary"
+                                                checked={logoForm.data.remove_logo}
+                                                onChange={(e) => logoForm.setData('remove_logo', e.target.checked)}
+                                            />
+                                            <Label htmlFor="remove_logo">Remove current logo</Label>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                {logoForm.recentlySuccessful && (
+                                    <p className="text-sm text-green-600">Logo saved.</p>
+                                )}
+                                <Button type="submit" disabled={logoForm.processing} className="ml-auto">
+                                    {logoForm.processing ? 'Uploading…' : 'Upload logo'}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </form>
             </div>
         </>

@@ -18,20 +18,20 @@ use Illuminate\Support\Facades\Storage;
  */
 class InvoicePdf
 {
-    public static function make(Invoice $invoice, Firm $firm): DomPdfDocument
+    public static function make(Invoice $invoice, Firm $firm, ?string $customMessage = null): DomPdfDocument
     {
-        return Pdf::loadView('invoices.pdf', self::viewData($invoice, $firm))->setPaper('a4');
+        return Pdf::loadView('invoices.pdf', self::viewData($invoice, $firm, $customMessage))->setPaper('a4');
     }
 
-    public static function output(Invoice $invoice, Firm $firm): string
+    public static function output(Invoice $invoice, Firm $firm, ?string $customMessage = null): string
     {
-        return self::make($invoice, $firm)->output();
+        return self::make($invoice, $firm, $customMessage)->output();
     }
 
     /**
      * @return array<string, mixed>
      */
-    public static function viewData(Invoice $invoice, Firm $firm): array
+    public static function viewData(Invoice $invoice, Firm $firm, ?string $customMessage = null): array
     {
         $invoice->loadMissing(['matter.contacts', 'lineItems']);
 
@@ -52,6 +52,7 @@ class InvoicePdf
                 'bank_swift_code' => $firm->bank_swift_code,
                 'payment_instructions' => $firm->payment_instructions,
             ],
+            'customMessage' => $customMessage,
             'logoPath' => self::assetPath($firm->logo_path),
             'signaturePath' => self::assetPath($firm->signature_path),
         ];

@@ -37,6 +37,10 @@ class UpdateFirmRequest extends FormRequest
             'bank_iban' => ['nullable', 'string', 'max:50'],
             'bank_swift_code' => ['nullable', 'string', 'max:20'],
             'payment_instructions' => ['nullable', 'string', 'max:2000'],
+            // Firm logo shown on invoices (PDF + email). PNG/JPG/WebP only:
+            // DomPDF cannot render SVG reliably.
+            'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'remove_logo' => ['nullable', 'boolean'],
         ];
 
         // Only super_admin can change name and email

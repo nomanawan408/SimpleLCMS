@@ -56,6 +56,11 @@
             padding: 6px 8px; font-weight: bold; color: #b02a30;
         }
 
+        /* ── Greeting (mirrors the email body) ── */
+        .greeting { margin-top: 12px; font-size: 10.5pt; }
+        .intro { margin-top: 5px; font-size: 10.5pt; }
+        .custom-message { margin-top: 10px; border-left: 3px solid #b02a30; background: #fafafa; padding: 8px 12px; font-size: 10pt; }
+
         /* ── Below the table ── */
         .terms { margin-top: 8px; font-size: 10pt; }
         .terms .brand { font-weight: bold; }
@@ -67,11 +72,15 @@
             text-align: center; line-height: 1.5;
         }
 
+        /* ── Bank block + sign-off (page 1, as in the email) ── */
+        .bank-block { font-size: 10.5pt; margin-top: 8px; line-height: 1.5; }
+        .bank-block .acct-name { font-weight: bold; color: #b02a30; }
+        .important { font-size: 10.5pt; font-weight: bold; color: #b02a30; margin: 12px 0 4px 0; }
+        .kind-regards { margin-top: 16px; font-size: 10.5pt; }
+        .kind-regards strong { color: #222222; }
+
         /* ── Page 2 ── */
         .page-break { page-break-before: always; }
-        .bank-block { font-size: 10.5pt; margin-bottom: 14px; }
-        .bank-block .acct-name { font-weight: bold; color: #b02a30; }
-        .important { font-size: 10.5pt; font-weight: bold; color: #b02a30; margin: 14px 0 6px 0; }
         .assess-title { font-size: 10.5pt; font-weight: bold; color: #b02a30; margin: 14px 0 6px 0; }
         ul.assess { margin: 4px 0 0 18px; font-size: 10pt; }
         ul.assess li { margin-bottom: 7px; }
@@ -126,8 +135,6 @@
             'amount' => '£' . number_format((float) $invoice->total, 2),
         ];
     }
-    $padRows = max(0, 10 - count($rows));
-
     $hasBankDetails = collect($bankDetails)->filter()->isNotEmpty();
     $amountPaid = (float) $invoice->amount_paid;
     $amountOutstanding = (float) $invoice->amount_outstanding;
@@ -216,6 +223,12 @@
             </tr>
         </table>
 
+        <p class="greeting">Dear {{ $clientName }},</p>
+        <p class="intro">Please find attached invoice <strong>{{ $invoice->invoice_number }}</strong> for <strong>{{ $invoice->matter->name ?? 'legal services' }}</strong> for your records.</p>
+        @if(!empty($customMessage))
+            <div class="custom-message">{!! nl2br(e($customMessage)) !!}</div>
+        @endif
+
         <table class="items">
             <thead>
                 <tr>
@@ -234,9 +247,6 @@
                     <td class="num">{{ $row['amount'] }}</td>
                 </tr>
                 @endforeach
-                @for($i = 0; $i < $padRows; $i++)
-                <tr><td>&nbsp;</td><td></td><td></td><td></td></tr>
-                @endfor
             </tbody>
         </table>
 
@@ -280,7 +290,25 @@
         <p class="thanks">THANK YOU</p>
         @if($hasBankDetails)
             <p class="bank-heading">Please make bank transfers to (preferred):</p>
+            <div class="bank-block">
+                @if($bankDetails['bank_account_name'])
+                    <div class="acct-name">{{ $bankDetails['bank_account_name'] }}</div>
+                @endif
+                @if($bankDetails['bank_name'])<div>Bank Name: {{ $bankDetails['bank_name'] }}</div>@endif
+                @if($bankDetails['bank_sort_code'])<div>Sort Code: {{ $bankDetails['bank_sort_code'] }}</div>@endif
+                @if($bankDetails['bank_account_number'])<div>Account No: {{ $bankDetails['bank_account_number'] }}</div>@endif
+                @if($bankDetails['bank_swift_code'])<div>SWIFT BIC: {{ $bankDetails['bank_swift_code'] }}</div>@endif
+                @if($bankDetails['bank_iban'])<div>IBAN: {{ $bankDetails['bank_iban'] }}</div>@endif
+                @if($bankDetails['payment_instructions'])
+                    <div style="margin-top: 8px;">{{ $bankDetails['payment_instructions'] }}</div>
+                @endif
+            </div>
+
+            <div class="important">IMPORTANT</div>
+            <p style="font-size: 10pt;">Please include the invoice number(s) when transferring funds to assist us in identifying the payment.</p>
         @endif
+
+        <p class="kind-regards">Kind regards,<br><strong>{{ $firm->name }}</strong></p>
 
         <div class="footer-band">
             @if($legalFooter)
@@ -295,25 +323,6 @@
     {{-- ══════════ PAGE 2 ══════════ --}}
     <div class="page-break"></div>
     <div class="frame">
-        @if($hasBankDetails)
-            <div class="bank-block">
-                @if($bankDetails['bank_account_name'])
-                    <div class="acct-name">{{ $bankDetails['bank_account_name'] }}</div>
-                @endif
-                @if($bankDetails['bank_name'])<div>Bank Name: {{ $bankDetails['bank_name'] }}</div>@endif
-                @if($bankDetails['bank_sort_code'])<div>Sort Code: {{ $bankDetails['bank_sort_code'] }}</div>@endif
-                @if($bankDetails['bank_account_number'])<div>Account No: {{ $bankDetails['bank_account_number'] }}</div>@endif
-                @if($bankDetails['bank_swift_code'])<div>SWIFT BIC: {{ $bankDetails['bank_swift_code'] }}</div>@endif
-                @if($bankDetails['bank_iban'])<div>IBAN: {{ $bankDetails['bank_iban'] }}</div>@endif
-                @if($bankDetails['payment_instructions'])
-                    <div style="margin-top: 10px;">{{ $bankDetails['payment_instructions'] }}</div>
-                @endif
-            </div>
-        @endif
-
-        <div class="important">IMPORTANT</div>
-        <p style="font-size: 10pt;">Please include the invoice number(s) when transferring funds to assist us in identifying the payment.</p>
-
         <div class="assess-title">Detailed Assessment by the Court</div>
         <ul class="assess">
             <li>If this is a contentious matter, you have the right to request, within 3 months of receiving this bill (provided we have not begun debt recovery proceedings), that we send you a detailed bill outlining the costs charged.</li>

@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateFirmRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,10 +28,35 @@ class FirmController extends Controller
 
         $this->authorize('update', $firm);
 
-        $firm->update($request->validated());
+        $validated = $request->validated();
+        $logo = $validated['logo'] ?? null;
+        $removeLogo = (bool) ($validated['remove_logo'] ?? false);
+        unset($validated['logo'], $validated['remove_logo']);
+
+        if ($logo instanceof UploadedFile) {
+            $path = $logo->store("firm-logos/{$firm->id}", 'public');
+            $this->deleteFirmLogoFile($firm->logo_path);
+            $validated['logo_path'] = $path;
+        } elseif ($removeLogo) {
+            $this->deleteFirmLogoFile($firm->logo_path);
+            $validated['logo_path'] = null;
+        }
+
+        $firm->update($validated);
 
         activity()->causedBy($request->user())->performedOn($firm)->log('firm_updated');
 
         return back()->with('success', 'Firm settings updated successfully.');
+    }
+
+    /**
+     * Only files this controller stored (firm-logos/…) are ever deleted;
+     * legacy absolute/http paths are left untouched on disk.
+     */
+    private function deleteFirmLogoFile(?string $path): void
+    {
+        if ($path && Str::startsWith($path, 'firm-logos/')) {
+            Storage::disk('public')->delete($path);
+        }
     }
 }

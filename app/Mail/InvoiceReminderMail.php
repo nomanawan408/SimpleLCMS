@@ -98,7 +98,7 @@ class InvoiceReminderMail extends Mailable
     {
         return [
             Attachment::fromData(
-                fn () => InvoicePdf::output($this->invoice, $this->firm),
+                fn () => InvoicePdf::output($this->invoice, $this->firm, $this->clientMessage),
                 "invoice-{$this->invoice->invoice_number}.pdf",
             )->withMime('application/pdf'),
         ];

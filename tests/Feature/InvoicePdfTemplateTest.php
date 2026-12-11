@@ -100,11 +100,28 @@ class InvoicePdfTemplateTest extends TestCase
         $this->assertStringContainsString('company registration number 16580461', $html);
         $this->assertStringContainsString('authorisation number 8008658', $html);
 
-        // Static sections
+        // Static sections — greeting/intro, bank block and sign-off now sit
+        // on page 1 (mirroring the email), assessment + signature on page 2
         $this->assertStringContainsString('Delivered via email', $html);
+        $this->assertStringContainsString('Dear abcdd,', $html);
+        $this->assertStringContainsString('Please find attached invoice', $html);
         $this->assertStringContainsString('Please make bank transfers to (preferred):', $html);
+        $this->assertStringContainsString('Bank Name: Metro', $html);
+        $this->assertStringContainsString('IMPORTANT', $html);
+        $this->assertStringContainsString('Kind regards,', $html);
         $this->assertStringContainsString('Detailed Assessment by the Court', $html);
         $this->assertStringContainsString('Signed:', $html);
+
+        // Bank block appears before the legal footer band (page-1 order)
+        $this->assertLessThan(
+            strpos($html, 'trading style of'),
+            strpos($html, 'Bank Name: Metro'),
+        );
+
+        // Custom message (from the email send form) renders in the PDF too
+        $withMessage = view('invoices.pdf', InvoicePdf::viewData($invoice, $firm, 'Pay by Friday please.'))->render();
+        $this->assertStringContainsString('Pay by Friday please.', $withMessage);
+        $this->assertStringNotContainsString('Pay by Friday please.', $html);
 
         // And it renders to a real PDF
         $this->assertStringStartsWith('%PDF', InvoicePdf::output($invoice, $firm));
