@@ -139,6 +139,26 @@
         $firm->sra_number ? 'Authorised and regulated by the Solicitors Regulation Authority (SRA) under number ' . $firm->sra_number . '.' : null,
         $firm->vat_number ? 'VAT No: ' . $firm->vat_number . '.' : null,
     ]);
+
+    // Firm legal footer, composed from the firm's own record: trading name,
+    // legal entity (the bank account name), company/SRA numbers and the
+    // registered-office address on file. Firms without a company number
+    // fall back to the generic name/address band below.
+    $legalFooter = null;
+    if ($firm->company_number) {
+        $legalEntity = $bankDetails['bank_account_name'] ?: $firm->name;
+        $legalFooter = $firm->name . ' is a trading style of ' . $legalEntity
+            . ', a company registered in England and Wales under company registration number '
+            . $firm->company_number;
+        if (count($addrLines)) {
+            $legalFooter .= ', with the registered office at ' . implode(', ', $addrLines);
+        }
+        $legalFooter .= '.';
+        if ($firm->sra_number) {
+            $legalFooter .= ' Authorised and regulated by the Solicitors Regulation Authority (SRA) under authorisation number '
+                . $firm->sra_number . '.';
+        }
+    }
 @endphp
 
     {{-- ══════════ PAGE 1 ══════════ --}}
@@ -169,10 +189,7 @@
                     <div class="invoice-title">INVOICE</div>
                     <div class="invoice-meta">
                         INVOICE: <span class="num">{{ $invoice->invoice_number }}</span><br>
-                        DATE: {{ $invoice->created_at->format('d.m.Y') }}<br>
-                        @if($invoice->due_date)
-                            DUE: <span class="num">{{ $invoice->due_date->format('d.m.Y') }}</span>
-                        @endif
+                        DATE: {{ $invoice->created_at->format('d.m.Y') }}
                     </div>
                 </td>
             </tr>
@@ -203,7 +220,7 @@
             <thead>
                 <tr>
                     <th style="width: 52%;">Description</th>
-                    <th class="c" style="width: 14%;">Qty / Hours</th>
+                    <th class="c" style="width: 14%;">Hours</th>
                     <th class="c" style="width: 16%;">Rate</th>
                     <th class="num" style="width: 18%;">Amount</th>
                 </tr>
@@ -224,10 +241,6 @@
         </table>
 
         <table class="totals">
-            <tr>
-                <td>Subtotal</td>
-                <td class="num">£{{ number_format((float) $invoice->subtotal, 2) }}</td>
-            </tr>
             @if($hasVat)
             <tr>
                 <td>VAT ({{ rtrim(rtrim(number_format((float) $invoice->vat_rate, 2, '.', ''), '0'), '.') }}%)</td>
@@ -262,12 +275,7 @@
         </table>
 
         <p class="terms">
-            <span class="brand">Payment Terms:</span>
-            @if($invoice->due_date)
-                Payment due by {{ $invoice->due_date->format('d.m.Y') }}.
-            @else
-                Payment due on receipt of invoice.
-            @endif
+            <span class="brand">Payment Terms:</span> Payment due on receipt of invoice
         </p>
         <p class="thanks">THANK YOU</p>
         @if($hasBankDetails)
@@ -275,8 +283,12 @@
         @endif
 
         <div class="footer-band">
-            {{ $firm->name }}@if(count($addrLines)) · {{ implode(', ', $addrLines) }}@endif
-            @if(count($footerBits))<br>{{ implode(' ', $footerBits) }}@endif
+            @if($legalFooter)
+                {{ $legalFooter }}
+            @else
+                {{ $firm->name }}@if(count($addrLines)) · {{ implode(', ', $addrLines) }}@endif
+                @if(count($footerBits))<br>{{ implode(' ', $footerBits) }}@endif
+            @endif
         </div>
     </div>
 
