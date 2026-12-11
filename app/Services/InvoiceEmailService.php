@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\SendInvoiceEmail;
+use App\Mail\InvoiceMail;
+use App\Mail\InvoiceReminderMail;
+use App\Models\Firm;
+use App\Models\Invoice;
+use App\Models\InvoiceEmail;
+use App\Models\User;
+use Illuminate\Mail\Mailable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Database-backed outbox for invoice and reminder emails.
+ *
+ * Every send creates an invoice_emails row first, then a queued job performs
+ * the delivery and records the outcome. That gives the UI an honest delivery
+ * status, a retry path, and a permanent "last emailed to" history without
+ * trusting a mail driver's return value.
+ */
+class InvoiceEmailService
+{
+    public const MAX_ATTEMPTS = 3;
+
+    public function queue(
+        Invoice $invoice,
+        string $type,
+        string $email,
+        ?string $name = null,
+        ?User $user = null,
+        ?string $message = null,
+    ): InvoiceEmail {
+        return InvoiceEmail::create([
+            'firm_id' => $invoice->firm_id,
+            'invoice_id' => $invoice->id,
+            'user_id' => $user?->id,
+            'type' => $type,
+            'recipient_email' => trim($email),
+            'recipient_name' => $name,
+            'subject' => $this->subjectFor($type, $invoice),
+            'message' => $message,
+            'status' => InvoiceEmail::STATUS_QUEUED,
+            'attempts' => 0,
+        ]);
+    }
+
+    public function dispatch(InvoiceEmail $email): void
+    {
+        SendInvoiceEmail::dispatch($email->id);
+    }
+
+    /**
+     * Attempt delivery once. Returns true when the mailer accepted the
+     * message; failures are recorded on the row instead of thrown so the
+     * controller can show a useful message.
+     */
+    public function attempt(InvoiceEmail $email): bool
+    {
+        $email->refresh();
+
+        if ($email->status === InvoiceEmail::STATUS_SENT) {
+            return true;
+        }
+
+        $email->increment('attempts');
+        $email->refresh();
+
+        try {
+            $invoice = $email->invoice()
+                ->with(['matter.contacts', 'lineItems', 'firm'])
+                ->firstOrFail();
+
+            $firm = $invoice->firm;
+            Mail::to($email->recipient_email)->send($this->mailableFor($email, $invoice, $firm));
+
+            $email->update([
+                'status' => InvoiceEmail::STATUS_SENT,
+                'sent_at' => now(),
+                'last_error' => null,
+            ]);
+
+            $invoice->increment('emails_sent_count');
+            $invoice->forceFill([
+                'last_emailed_at' => now(),
+                'last_emailed_to' => $email->recipient_email,
+                'sent_at' => $invoice->sent_at ?? now(),
+                'status' => $email->type === InvoiceEmail::TYPE_INVOICE && $invoice->status === 'draft'
+                    ? 'sent'
+                    : $invoice->status,
+            ])->save();
+
+            activity()->performedOn($invoice)->withProperties([
+                'email_id' => $email->id,
+                'type' => $email->type,
+                'sent_to' => $email->recipient_email,
+            ])->log('invoice_emailed');
+
+            return true;
+        } catch (Throwable $e) {
+            $final = $email->attempts >= self::MAX_ATTEMPTS;
+
+            $email->update([
+                'status' => $final ? InvoiceEmail::STATUS_FAILED : InvoiceEmail::STATUS_QUEUED,
+                'last_error' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            Log::warning('Invoice email delivery failed', [
+                'invoice_email_id' => $email->id,
+                'invoice_id' => $email->invoice_id,
+                'recipient' => $email->recipient_email,
+                'attempt' => $email->attempts,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    public function mailableFor(InvoiceEmail $email, Invoice $invoice, Firm $firm): Mailable
+    {
+        $name = $email->recipient_name ?: 'Valued Client';
+
+        if ($email->type === InvoiceEmail::TYPE_INVOICE) {
+            return new InvoiceMail($invoice, $firm, $name, $email->recipient_email, $email->message);
+        }
+
+        return new InvoiceReminderMail($invoice, $firm, $name, $email->recipient_email, $email->type, $email->message);
+    }
+
+    public function subjectFor(string $type, Invoice $invoice): string
+    {
+        $firmName = $invoice->firm?->name ?? config('app.name');
+
+        return match ($type) {
+            InvoiceEmail::TYPE_INVOICE => "Invoice {$invoice->invoice_number} from {$firmName}",
+            InvoiceEmail::TYPE_REMINDER_DUE_SOON => "Payment reminder: invoice {$invoice->invoice_number} is due soon",
+            InvoiceEmail::TYPE_REMINDER_DUE_TODAY => "Invoice {$invoice->invoice_number} is due today",
+            InvoiceEmail::TYPE_REMINDER_OVERDUE_7,
+            InvoiceEmail::TYPE_REMINDER_OVERDUE_14,
+            InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => "Overdue invoice {$invoice->invoice_number} — payment required",
+            default => "Payment reminder: invoice {$invoice->invoice_number}",
+        };
+    }
+}

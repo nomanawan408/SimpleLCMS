@@ -3,21 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\SortsIndexTables;
-use App\Mail\InvoiceMail;
+use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\Firm;
 use App\Models\Invoice;
+use App\Models\InvoiceEmail;
 use App\Models\Matter;
 use App\Models\Payment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\InvoiceEmailService;
+use App\Support\InvoiceNumberGenerator;
+use App\Support\InvoicePdf;
 use App\Support\Timeframe;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class InvoiceController extends Controller
@@ -211,7 +215,7 @@ class InvoiceController extends Controller
             'matters' => $matters,
             'unbilledTime' => $unbilledTime,
             'unbilledExpenses' => $unbilledExpenses,
-            'nextInvoiceNumber' => $this->getNextInvoiceNumber($firmId),
+            'nextInvoiceNumber' => InvoiceNumberGenerator::peek($firmId),
             'firmVatRate' => $firmVatRate,
             'paymentTermsDays' => $paymentTermsDays,
         ]);
@@ -242,6 +246,7 @@ class InvoiceController extends Controller
             'discount_reason' => 'nullable|string|max:500',
             'notes' => 'nullable|string|max:5000',
             'action' => 'nullable|in:draft,send',
+            'message' => 'nullable|string|max:2000',
         ]);
 
         // Staff with financial access invoice only matters they can see —
@@ -249,6 +254,16 @@ class InvoiceController extends Controller
         $targetMatter = Matter::where('firm_id', $firmId)->visibleTo($request->user())->where('id', $validated['matter_id'])->first();
         abort_unless($targetMatter, 403);
         $targetMatter->ensureMutableBy($request->user());
+
+        $action = $validated['action'] ?? 'draft';
+
+        // "Create & Send" must never silently become "created as sent with
+        // nowhere to send it". Check the client address before any write.
+        if ($action === 'send' && ! $targetMatter->emailableClientContact()) {
+            throw ValidationException::withMessages([
+                'matter_id' => 'This matter has no client contact with an email address. Add one before sending the invoice.',
+            ]);
+        }
 
         // Linked unbilled records must belong to this firm + matter and not already be billed.
         foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'expenses']] as $field => [$model, $label]) {
@@ -269,9 +284,13 @@ class InvoiceController extends Controller
         $invoiceId = null;
 
         DB::transaction(function () use ($validated, $firmId, $request, &$invoiceId) {
+            $issueDate = isset($validated['issue_date'])
+                ? Carbon::parse($validated['issue_date'])
+                : now();
+
             // Invoice number is not editable — always auto-generate next free (handles
             // race/belated form). Ignore client-supplied value.
-            $invoiceNumber = $this->getNextInvoiceNumber($firmId);
+            $invoiceNumber = InvoiceNumberGenerator::claim($firmId, $issueDate);
 
             // Recalculate all money server-side; never trust client-computed amounts.
             $vatRate = (float) $validated['vat_rate'];
@@ -302,13 +321,16 @@ class InvoiceController extends Controller
             $vatAmount = round($vatAmount, 2);
             $discountAmount = round(min((float) ($validated['discount_amount'] ?? 0), $subtotal + $vatAmount), 2);
             $total = round($subtotal + $vatAmount - $discountAmount, 2);
-            $action = $validated['action'] ?? 'draft';
 
             $invoice = Invoice::create([
                 'firm_id' => $firmId,
                 'matter_id' => $validated['matter_id'],
                 'invoice_number' => $invoiceNumber,
-                'status' => $action === 'send' ? 'sent' : 'draft',
+                // Created as a draft even for "Create & Send": the invoice is
+                // promoted to sent only when the mailer accepts the email, so
+                // a failed send never leaves a client-facing invoice marked
+                // as delivered.
+                'status' => 'draft',
                 'subtotal' => $subtotal,
                 'vat_amount' => $vatAmount,
                 'vat_rate' => $vatRate,
@@ -316,9 +338,18 @@ class InvoiceController extends Controller
                 'discount_amount' => $discountAmount,
                 'discount_reason' => $validated['discount_reason'] ?? null,
                 'due_date' => $validated['due_date'],
-                'sent_at' => $action === 'send' ? now() : null,
+                'sent_at' => null,
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            // Honour the issue date shown on the form without touching the
+            // model's normal timestamps behaviour.
+            if (isset($validated['issue_date'])) {
+                $invoice->timestamps = false;
+                $invoice->created_at = $issueDate->copy()->setTimeFrom(now());
+                $invoice->save();
+                $invoice->timestamps = true;
+            }
 
             foreach ($lineItems as $item) {
                 $invoice->lineItems()->create($item);
@@ -339,46 +370,26 @@ class InvoiceController extends Controller
             }
 
             $invoiceId = $invoice->id;
-
-            // Claim the firm sequence when the number follows the auto scheme,
-            // so future auto-generated numbers can never collide with this one.
-            // Keep sequence in sync regardless of auto-roll
-            $firm = Firm::lockForUpdate()->find($firmId);
-            if ($firm) {
-                $prefix = ($firm->invoice_prefix ?: 'INV').'-'.date('Y').'-';
-                if (str_starts_with($invoiceNumber, $prefix)) {
-                    $num = (int) substr($invoiceNumber, -4);
-                    if ($num > $firm->invoice_sequence) {
-                        $firm->update(['invoice_sequence' => $num]);
-                    }
-                }
-            }
         });
 
-        // Auto-send invoice email to client contact if action is 'send'
-        if (($validated['action'] ?? 'draft') === 'send' && $invoiceId) {
-            $invoice = Invoice::with(['matter.contacts'])->find($invoiceId);
-            $firm = $user->firm;
+        // The invoice exists before the email is queued, so a mail failure can
+        // never roll back the billing record.
+        if ($action === 'send' && $invoiceId) {
+            $invoice = Invoice::with(['matter.contacts', 'lineItems'])->findOrFail($invoiceId);
+            $contact = $invoice->emailableClientContact();
 
-            $clientContact = $invoice->matter->contacts()
-                ->wherePivotIn('role', ['client', 'claimant', 'applicant', 'petitioner'])
-                ->first()
-                ?? $invoice->matter->contacts()->first();
+            if ($contact) {
+                $email = $this->dispatchInvoiceEmail(
+                    $invoice,
+                    InvoiceEmail::TYPE_INVOICE,
+                    $contact->invoiceEmail(),
+                    $contact->invoiceName(),
+                    $user,
+                    $validated['message'] ?? null,
+                );
 
-            if ($clientContact && $clientContact->email) {
-                try {
-                    Mail::to($clientContact->email)
-                        ->send(new InvoiceMail($invoice, $firm, $clientContact->name, $clientContact->email));
-
-                    activity()->causedBy($user)->performedOn($invoice)->withProperties([
-                        'sent_to' => $clientContact->email,
-                    ])->log('invoice_emailed');
-                } catch (\Exception $e) {
-                    // Invoice was created successfully, email failed - log but don't block
-                    activity()->causedBy($user)->performedOn($invoice)->withProperties([
-                        'error' => $e->getMessage(),
-                    ])->log('invoice_email_failed');
-                }
+                return redirect()->route('billing.show', $invoiceId)
+                    ->with(...$this->emailFlash($email, 'Invoice created'));
             }
         }
 
@@ -390,7 +401,10 @@ class InvoiceController extends Controller
     {
         $this->authorize('view', $invoice);
 
-        $invoice->load(['matter', 'matter.responsibleUser', 'matter.contacts', 'lineItems', 'payments']);
+        $invoice->load([
+            'matter', 'matter.responsibleUser', 'matter.contacts', 'lineItems', 'payments',
+            'emails' => fn ($query) => $query->latest()->limit(20),
+        ]);
 
         $invoiceArray = $invoice->toArray();
 
@@ -398,6 +412,7 @@ class InvoiceController extends Controller
             'invoice' => array_merge($invoiceArray, [
                 'lineItems' => $invoice->lineItems->values()->toArray(),
                 'payments' => $invoice->payments->values()->toArray(),
+                'emails' => $invoice->emails->values()->toArray(),
             ]),
         ]);
     }
@@ -411,12 +426,21 @@ class InvoiceController extends Controller
             'notes' => 'nullable|string|max:5000',
         ]);
 
-        // Guard rails: cancelled invoices are terminal; paid invoices cannot be reopened.
-        if ($invoice->status === 'cancelled' && ($validated['status'] ?? 'cancelled') !== 'cancelled') {
+        // Guard rails: cancelled and written-off invoices are terminal; paid
+        // invoices cannot be reopened. Only apply these when a status is
+        // actually being changed, so editing notes on a settled invoice still
+        // works.
+        $changingStatus = array_key_exists('status', $validated);
+
+        if ($changingStatus && $invoice->status === 'cancelled' && $validated['status'] !== 'cancelled') {
             return redirect()->back()->with('error', 'A cancelled invoice cannot be reopened. Duplicate it instead.');
         }
 
-        if (in_array($invoice->status, ['paid'], true) && ($validated['status'] ?? '') !== 'paid') {
+        if ($changingStatus && $invoice->status === 'written_off' && $validated['status'] !== 'written_off') {
+            return redirect()->back()->with('error', 'A written-off invoice cannot be reopened. Duplicate it instead.');
+        }
+
+        if ($changingStatus && $invoice->status === 'paid' && $validated['status'] !== 'paid') {
             return redirect()->back()->with('error', 'A fully paid invoice cannot change status. Record a refund or write it off via support.');
         }
 
@@ -500,6 +524,10 @@ class InvoiceController extends Controller
     {
         $this->authorize('update', $invoice);
 
+        if (in_array($invoice->status, ['cancelled', 'written_off'], true)) {
+            return back()->with('error', 'A cancelled or written-off invoice cannot be emailed. Duplicate it first.');
+        }
+
         $validated = $request->validate([
             'recipient_email' => 'required|email',
             'recipient_name' => 'nullable|string|max:255',
@@ -507,6 +535,8 @@ class InvoiceController extends Controller
         ]);
 
         $invoice->load(['matter', 'matter.contacts', 'lineItems']);
+
+        $recipient = strtolower(trim($validated['recipient_email']));
 
         // The invoice carries the firm's bank details, so it may only be sent
         // to an address already recorded against this matter -- otherwise the
@@ -517,44 +547,186 @@ class InvoiceController extends Controller
             ->map(fn ($email) => strtolower(trim($email)))
             ->unique();
 
-        if (! $permitted || ! $permitted->contains(strtolower(trim($validated['recipient_email'])))) {
+        if (! $permitted || ! $permitted->contains($recipient)) {
             return back()->withErrors([
                 'recipient_email' => 'Invoices can only be emailed to a contact on this matter. Add the recipient to the matter first.',
             ]);
         }
 
-        $firm = $request->user()->firm;
+        $contact = $invoice->matter->contacts->first(function (Contact $contact) use ($recipient) {
+            return strtolower(trim((string) $contact->email)) === $recipient
+                || strtolower(trim((string) $contact->contact_person_email)) === $recipient;
+        });
+
         $clientName = $validated['recipient_name']
-                    ?? $invoice->matter?->contacts?->first()?->full_name
-                    ?? $invoice->matter?->contacts?->first()?->name
-                    ?? 'Valued Client';
-        $clientEmail = $validated['recipient_email'];
+            ?: $contact?->invoiceName()
+            ?: 'Valued Client';
 
-        try {
-            Mail::to($clientEmail)
-                ->send(new InvoiceMail($invoice, $firm, $clientName, $clientEmail));
+        $email = $this->dispatchInvoiceEmail(
+            $invoice,
+            InvoiceEmail::TYPE_INVOICE,
+            $validated['recipient_email'],
+            $clientName,
+            $request->user(),
+            $validated['message'] ?? null,
+        );
 
-            // Mark as sent if currently draft
-            if ($invoice->status === 'draft') {
-                $invoice->update(['status' => 'sent', 'sent_at' => now()]);
-            }
+        return back()->with(...$this->emailFlash($email, 'Invoice email'));
+    }
 
-            activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
-                'sent_to' => $clientEmail,
-            ])->log('invoice_emailed');
+    /**
+     * Send an immediate payment reminder. The scheduled command handles the
+     * automatic milestones; this is the "chase it now" button.
+     */
+    public function sendReminder(Request $request, Invoice $invoice)
+    {
+        $this->authorize('update', $invoice);
 
-            return back()->with('success', "Invoice emailed to {$clientEmail} successfully.");
-        } catch (\Exception $e) {
-            // Mail-driver internals must stay server-side: log the detail,
-            // show the user a generic message.
-            Log::warning('Invoice email failed', [
-                'invoice_id' => $invoice->id,
-                'recipient' => $clientEmail,
-                'error' => $e->getMessage(),
+        if (! in_array($invoice->status, ['sent', 'partial'], true)) {
+            return back()->with('error', 'Reminders can only be sent for invoices that have already been sent to the client.');
+        }
+
+        if ($invoice->amount_outstanding <= 0.01) {
+            return back()->with('error', 'This invoice has no outstanding balance.');
+        }
+
+        $invoice->loadMissing(['matter.contacts']);
+
+        $contact = $invoice->emailableClientContact();
+        if (! $contact) {
+            return back()->with('error', 'Add an email address to a contact on this matter before sending a reminder.');
+        }
+
+        $email = $this->dispatchInvoiceEmail(
+            $invoice,
+            InvoiceEmail::TYPE_REMINDER_MANUAL,
+            $contact->invoiceEmail(),
+            $contact->invoiceName(),
+            $request->user(),
+        );
+
+        return back()->with(...$this->emailFlash($email, 'Reminder'));
+    }
+
+    public function retryEmail(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
+    {
+        $this->authorize('update', $invoice);
+
+        abort_unless($invoiceEmail->invoice_id === $invoice->id, 404);
+
+        if ($invoiceEmail->status === InvoiceEmail::STATUS_SENT) {
+            return back()->with('error', 'That email has already been delivered.');
+        }
+
+        $invoiceEmail->update([
+            'status' => InvoiceEmail::STATUS_QUEUED,
+            'attempts' => 0,
+            'last_error' => null,
+        ]);
+
+        $email = $this->dispatchEmailLog($invoiceEmail);
+
+        return back()->with(...$this->emailFlash($email, 'Email'));
+    }
+
+    /**
+     * Create a fresh draft from an existing invoice. Line items, VAT, discount
+     * and notes are copied; time entries and expenses are deliberately not
+     * re-linked because they belong to the original invoice.
+     */
+    public function duplicate(Invoice $invoice)
+    {
+        $this->authorize('view', $invoice);
+        abort_unless(auth()->user()->canManageFinances(), 403);
+
+        $invoice->load(['lineItems', 'matter']);
+        $matter = $invoice->matter;
+        abort_unless($matter, 404);
+
+        abort_unless(
+            Matter::where('firm_id', $invoice->firm_id)
+                ->visibleTo(auth()->user())
+                ->whereKey($matter->id)
+                ->exists(),
+            403
+        );
+
+        $matter->ensureMutableBy(auth()->user());
+
+        $copy = DB::transaction(function () use ($invoice) {
+            $firm = Firm::find($invoice->firm_id);
+            $number = InvoiceNumberGenerator::claim($invoice->firm_id);
+            $dueDate = now()->addDays((int) ($firm?->payment_terms_days ?? 30));
+
+            $copy = Invoice::create([
+                'firm_id' => $invoice->firm_id,
+                'matter_id' => $invoice->matter_id,
+                'invoice_number' => $number,
+                'status' => 'draft',
+                'subtotal' => $invoice->subtotal,
+                'vat_amount' => $invoice->vat_amount,
+                'vat_rate' => $invoice->vat_rate,
+                'total' => $invoice->total,
+                'discount_amount' => $invoice->discount_amount,
+                'discount_reason' => $invoice->discount_reason,
+                'due_date' => $dueDate->toDateString(),
+                'notes' => $invoice->notes,
             ]);
 
-            return back()->with('error', 'Failed to send email. Please try again or contact support.');
+            foreach ($invoice->lineItems as $item) {
+                $copy->lineItems()->create([
+                    'description' => $item->description,
+                    'quantity' => $item->quantity,
+                    'unit_rate' => $item->unit_rate,
+                    'amount' => $item->amount,
+                    'vat_amount' => $item->vat_amount,
+                    'type' => $item->type,
+                ]);
+            }
+
+            return $copy;
+        });
+
+        activity()->causedBy(auth()->user())->performedOn($copy)->withProperties([
+            'duplicated_from' => $invoice->id,
+            'duplicated_from_number' => $invoice->invoice_number,
+        ])->log('invoice_duplicated');
+
+        return redirect()->route('billing.show', $copy)
+            ->with('success', 'Invoice duplicated as a draft. Review it before sending.');
+    }
+
+    /**
+     * Write off the outstanding balance. The invoice stays on record with its
+     * payments intact (a write-off is an accounting decision, not a deletion),
+     * and linked time/expenses stay billed because the work was invoiced.
+     */
+    public function writeOff(Request $request, Invoice $invoice)
+    {
+        $this->authorize('update', $invoice);
+
+        if (in_array($invoice->status, ['paid', 'cancelled', 'written_off'], true)) {
+            return back()->with('error', 'This invoice cannot be written off in its current state.');
         }
+
+        if ($invoice->amount_outstanding <= 0.01) {
+            return back()->with('error', 'This invoice has no outstanding balance to write off.');
+        }
+
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+        ]);
+
+        $writtenOff = $invoice->amount_outstanding;
+
+        $invoice->update(['status' => 'written_off']);
+
+        activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+            'amount_written_off' => $writtenOff,
+            'reason' => $validated['reason'] ?? null,
+        ])->log('invoice_written_off');
+
+        return back()->with('success', "Invoice {$invoice->invoice_number} written off (£".number_format($writtenOff, 2).').');
     }
 
     public function downloadPdf(Invoice $invoice)
@@ -562,78 +734,66 @@ class InvoiceController extends Controller
         $this->authorize('view', $invoice);
 
         $invoice->load(['matter', 'matter.contacts', 'lineItems']);
-        $firm = auth()->user()->firm;
 
-        $clientContact = $invoice->matter->contacts()
-            ->wherePivotIn('role', ['client', 'claimant', 'applicant', 'petitioner'])
-            ->first()
-            ?? $invoice->matter->contacts()->first();
-
-        $clientName = $clientContact?->name ?? 'Valued Client';
-
-        $lineItems = $invoice->lineItems;
-        $bankDetails = [
-            'bank_name' => $firm->bank_name,
-            'bank_account_name' => $firm->bank_account_name,
-            'bank_sort_code' => $firm->bank_sort_code,
-            'bank_account_number' => $firm->bank_account_number,
-            'bank_iban' => $firm->bank_iban,
-            'bank_swift_code' => $firm->bank_swift_code,
-            'payment_instructions' => $firm->payment_instructions,
-        ];
-
-        $pdf = Pdf::loadView('invoices.pdf', [
-            'invoice' => $invoice,
-            'firm' => $firm,
-            'clientName' => $clientName,
-            'clientContact' => $clientContact,
-            'lineItems' => $lineItems,
-            'bankDetails' => $bankDetails,
-            'logoPath' => public_path('images/invoice/logo.png'),
-            'signaturePath' => public_path('images/invoice/signature.png'),
-        ])->setPaper('a4');
-
-        return $pdf->download("invoice-{$invoice->invoice_number}.pdf");
+        return InvoicePdf::make($invoice, $invoice->firm)
+            ->download("invoice-{$invoice->invoice_number}.pdf");
     }
 
-    private function getNextInvoiceNumber(string $firmId): string
+    /**
+     * Create the delivery row and push it to the queue. Returns the freshest
+     * copy so callers can report sent / queued / failed accurately.
+     */
+    private function dispatchInvoiceEmail(
+        Invoice $invoice,
+        string $type,
+        string $email,
+        ?string $name,
+        ?User $user,
+        ?string $message = null,
+    ): InvoiceEmail {
+        $service = app(InvoiceEmailService::class);
+
+        $log = $service->queue($invoice, $type, $email, $name, $user, $message);
+
+        return $this->dispatchEmailLog($log);
+    }
+
+    private function dispatchEmailLog(InvoiceEmail $log): InvoiceEmail
     {
-        $firm = Firm::find($firmId);
-        $year = date('Y');
+        $service = app(InvoiceEmailService::class);
 
-        // Determine base prefix/sequence candidate. Loop until free so the form
-        // never renders "already taken" (e.g. sequence stale after manual edits
-        // or deletions). Handles >100 matters/invoices fine — just rolls 0002→0003.
-        if ($firm) {
-            $prefix = ($firm->invoice_prefix ?: 'INV')."-{$year}-";
-            $seq = (int) ($firm->invoice_sequence ?? 0) + 1;
-            // Also consider actual max in DB — sequence can lag if invoices were
-            // created via seeder or before sequence existed.
-            $maxDb = Invoice::where('firm_id', $firmId)
-                ->where('invoice_number', 'like', $prefix.'%')
-                ->get(['invoice_number'])
-                ->map(fn ($inv) => (int) substr($inv->invoice_number, -4))
-                ->max();
-            if ($maxDb !== null && $maxDb >= $seq) {
-                $seq = $maxDb + 1;
-            }
-            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
-            while (Invoice::where('firm_id', $firmId)->where('invoice_number', $candidate)->exists()) {
-                $seq++;
-                $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
-            }
-
-            return $candidate;
+        try {
+            $service->dispatch($log);
+        } catch (\Throwable $e) {
+            // A synchronous queue (dev/test) surfaces driver errors here; the
+            // queued path records them inside the job instead.
+            Log::warning('Invoice email dispatch failed', [
+                'invoice_email_id' => $log->id,
+                'invoice_id' => $log->invoice_id,
+                'error' => $e->getMessage(),
+            ]);
         }
 
-        $prefix = "INV-{$year}-";
-        $seq = Invoice::where('firm_id', $firmId)->count() + 1;
-        $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
-        while (Invoice::where('firm_id', $firmId)->where('invoice_number', $candidate)->exists()) {
-            $seq++;
-            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        return $log->fresh();
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function emailFlash(InvoiceEmail $email, string $subject): array
+    {
+        $failedSynchronously = $email->status === InvoiceEmail::STATUS_QUEUED
+            && $email->attempts > 0
+            && config('queue.default') === 'sync';
+
+        if ($email->status === InvoiceEmail::STATUS_SENT) {
+            return ['success', "{$subject} sent to {$email->recipient_email}."];
         }
 
-        return $candidate;
+        if ($email->status === InvoiceEmail::STATUS_FAILED || $failedSynchronously) {
+            return ['warning', "{$subject} could not be sent to {$email->recipient_email}. Retry from the invoice page or check the mail configuration."];
+        }
+
+        return ['success', "{$subject} queued for delivery to {$email->recipient_email}."];
     }
 }

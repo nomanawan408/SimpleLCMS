@@ -4,9 +4,11 @@ namespace App\Mail;
 
 use App\Models\Firm;
 use App\Models\Invoice;
+use App\Support\InvoicePdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
@@ -20,15 +22,21 @@ class InvoiceMail extends Mailable
         public Firm $firm,
         public string $clientName,
         public string $clientEmail,
+        public ?string $clientMessage = null,
     ) {}
 
     public function envelope(): Envelope
     {
+        $replyTo = filled($this->firm->email)
+            ? [new Address($this->firm->email, $this->firm->name)]
+            : [];
+
         return new Envelope(
             from: new Address(
                 config('mail.from.address'),
                 $this->firm->name,
             ),
+            replyTo: $replyTo,
             subject: "Invoice {$this->invoice->invoice_number} from {$this->firm->name}",
         );
     }
@@ -54,7 +62,23 @@ class InvoiceMail extends Mailable
                 'clientName' => $this->clientName,
                 'lineItems' => $lineItems,
                 'bankDetails' => $bankDetails,
+                'customMessage' => $this->clientMessage,
+                'amountPaid' => (float) $this->invoice->amount_paid,
+                'amountOutstanding' => (float) $this->invoice->amount_outstanding,
             ],
         );
+    }
+
+    /**
+     * @return array<int, Attachment>
+     */
+    public function attachments(): array
+    {
+        return [
+            Attachment::fromData(
+                fn () => InvoicePdf::output($this->invoice, $this->firm),
+                "invoice-{$this->invoice->invoice_number}.pdf",
+            )->withMime('application/pdf'),
+        ];
     }
 }

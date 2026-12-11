@@ -12,22 +12,28 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, Mail, CreditCard, CheckCircle, Printer, XCircle, Send, Download, Trash2 } from 'lucide-react';
-import { cn, formatCurrency, formatDate, isOverdueDate, hasPermission, shortName } from '@/lib/utils';
+import {
+    ArrowLeft, Mail, CreditCard, CheckCircle, Printer, XCircle, Send, Download,
+    Trash2, Copy, Ban, RefreshCw, AlertTriangle, History,
+} from 'lucide-react';
+import { cn, formatCurrency, formatDate, formatDateTime, isOverdueDate, hasPermission, shortName } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import type { Invoice, PageProps } from '@/types';
+import type { Invoice, InvoiceEmail, PageProps } from '@/types';
 
 interface InvoiceContact {
     id: string;
     name: string;
     full_name?: string;
+    email?: string | null;
+    contact_person_email?: string | null;
+    contact_person_name?: string | null;
     pivot?: { role: string };
 }
 
 type LineItemRow = { id: string; description: string; quantity: number; unit_rate: number; amount: number; vat_amount: number; type: string };
 type PaymentRow  = { id: string; amount: number; method: string; paid_at: string; notes?: string };
 
-interface InvoiceProps extends Omit<Invoice, 'matter' | 'lineItems' | 'payments'> {
+interface InvoiceProps extends Omit<Invoice, 'matter' | 'lineItems' | 'payments' | 'emails'> {
     discount_reason?: string | null;
     matter: {
         id: string;
@@ -39,24 +45,29 @@ interface InvoiceProps extends Omit<Invoice, 'matter' | 'lineItems' | 'payments'
     lineItems?: LineItemRow[];
     line_items?: LineItemRow[];
     payments?: PaymentRow[];
+    emails?: InvoiceEmail[];
 }
 
 interface Props {
     invoice: InvoiceProps;
 }
 
-const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary'> = {
+const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
     draft: 'secondary',
     sent: 'warning',
+    partial: 'info',
     paid: 'success',
     cancelled: 'destructive',
+    written_off: 'secondary',
 };
 
 const statusLabel: Record<string, string> = {
     draft: 'Draft',
     sent: 'Sent',
+    partial: 'Part paid',
     paid: 'Paid',
     cancelled: 'Cancelled',
+    written_off: 'Written off',
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -66,6 +77,30 @@ const METHOD_LABELS: Record<string, string> = {
     stripe_card:  'Card Payment',
     stripe_sepa:  'Bank Debit (SEPA)',
 };
+
+const EMAIL_TYPE_LABELS: Record<string, string> = {
+    invoice: 'Invoice',
+    reminder_manual: 'Manual reminder',
+    reminder_due_soon: 'Due soon reminder',
+    reminder_due_today: 'Due today reminder',
+    reminder_overdue_7: '7 days overdue',
+    reminder_overdue_14: '14 days overdue',
+    reminder_overdue_30: '30 days overdue',
+};
+
+const EMAIL_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive'> = {
+    sent: 'success',
+    queued: 'warning',
+    failed: 'destructive',
+};
+
+function contactEmail(contact: InvoiceContact): string | null {
+    return contact.email || contact.contact_person_email || null;
+}
+
+function contactLabel(contact: InvoiceContact): string {
+    return contact.contact_person_name || contact.full_name || contact.name;
+}
 
 export default function ShowInvoice({ invoice }: Props) {
     const { auth } = usePage<PageProps>().props;
@@ -83,37 +118,67 @@ export default function ShowInvoice({ invoice }: Props) {
         notes:   '',
     });
 
-    const emailContacts = invoice.matter?.contacts ?? [];
-    const defaultEmail = emailContacts[0]?.id ? (emailContacts as any)[0]?.email ?? '' : '';
-    const defaultName = emailContacts[0]?.id ? (emailContacts as any)[0]?.name ?? '' : '';
+    const contacts = invoice.matter?.contacts ?? [];
+
+    // One entry per usable address, client-role contacts first, de-duplicated
+    // case-insensitively so the backend allow-list and the UI agree.
+    const emailOptions = (() => {
+        const seen = new Set<string>();
+        const ranked = [...contacts].sort((a, b) => {
+            const aClient = ['client', 'claimant', 'applicant', 'petitioner'].includes(a.pivot?.role ?? '');
+            const bClient = ['client', 'claimant', 'applicant', 'petitioner'].includes(b.pivot?.role ?? '');
+            return Number(bClient) - Number(aClient);
+        });
+
+        return ranked.flatMap((contact) => {
+            const email = contactEmail(contact);
+            if (!email) return [];
+            const key = email.trim().toLowerCase();
+            if (seen.has(key)) return [];
+            seen.add(key);
+            return [{ email, name: contactLabel(contact), role: contact.pivot?.role ?? '' }];
+        });
+    })();
+
+    const defaultRecipient = emailOptions[0] ?? null;
 
     const emailForm = useForm({
-        recipient_email: defaultEmail,
-        recipient_name: defaultName,
+        recipient_email: defaultRecipient?.email ?? '',
+        recipient_name: defaultRecipient?.name ?? '',
         message: '',
     });
 
     const handleSendEmail = (e: React.FormEvent) => {
         e.preventDefault();
         emailForm.post(`/billing/${invoice.id}/send-email`, {
-            onSuccess: () => { setEmailOpen(false); emailForm.reset(); },
+            onSuccess: () => { setEmailOpen(false); emailForm.reset('message'); },
         });
+    };
+
+    const handleRecipientChange = (email: string) => {
+        const match = emailOptions.find((option) => option.email === email);
+        emailForm.setData('recipient_email', email);
+        emailForm.setData('recipient_name', match?.name ?? '');
     };
 
     const lineItems  = invoice.lineItems ?? invoice.line_items ?? [];
     const payments   = invoice.payments  ?? [];
-    const contacts   = invoice.matter?.contacts ?? [];
+    const emails     = invoice.emails    ?? [];
 
     const totalPaid     = payments.reduce((s, p) => s + Number(p.amount), 0);
     const outstanding   = Math.max(0, Number(invoice.total) - totalPaid);
-    const isOverdue     = invoice.status === 'sent' && isOverdueDate(invoice.due_date);
+    const isOverdue     = ['sent', 'partial'].includes(invoice.status) && isOverdueDate(invoice.due_date);
     const canPayment    = !['paid', 'cancelled', 'written_off'].includes(invoice.status) && outstanding > 0;
+    const canRemind     = ['sent', 'partial'].includes(invoice.status) && outstanding > 0.01;
+    const canWriteOff   = !['paid', 'cancelled', 'written_off'].includes(invoice.status) && outstanding > 0.01;
     const hasDiscount   = Number(invoice.discount_amount) > 0;
     const hasVat        = Number(invoice.vat_rate) > 0;
 
-    const clientContacts  = contacts.filter(c => ['client','claimant','applicant'].includes(c.pivot?.role ?? ''));
+    const clientContacts  = contacts.filter(c => ['client','claimant','applicant','petitioner'].includes(c.pivot?.role ?? ''));
     const displayContacts = clientContacts.length ? clientContacts : contacts;
     const clientName      = displayContacts.map(c => c.full_name || c.name).join(', ') || null;
+
+    const lastEmailed = emails.find((email) => email.status === 'sent');
 
     const handleRecordPayment = (e: React.FormEvent) => {
         e.preventDefault();
@@ -124,6 +189,38 @@ export default function ShowInvoice({ invoice }: Props) {
         if (confirm(`Change invoice status to "${statusLabel[status]}"?`)) {
             router.post(`/billing/${invoice.id}`, { status });
         }
+    };
+
+    const handleMarkAsSent = () => {
+        if (confirm(
+            'Mark this invoice as sent without emailing it?\n\n'
+            + 'Use "Email Invoice" to actually deliver it to the client. This only updates the status.',
+        )) {
+            router.post(`/billing/${invoice.id}`, { status: 'sent' });
+        }
+    };
+
+    const handleSendReminder = () => {
+        if (confirm(`Send a payment reminder for ${invoice.invoice_number} to the client?`)) {
+            router.post(`/billing/${invoice.id}/reminder`);
+        }
+    };
+
+    const handleDuplicate = () => {
+        if (confirm(`Create a new draft copying invoice ${invoice.invoice_number}? Linked time entries and expenses are not copied.`)) {
+            router.post(`/billing/${invoice.id}/duplicate`);
+        }
+    };
+
+    const handleWriteOff = () => {
+        const amount = formatCurrency(outstanding);
+        if (confirm(`Write off ${amount} outstanding on ${invoice.invoice_number}?\n\nThe invoice stays on record and payments already received are kept.`)) {
+            router.post(`/billing/${invoice.id}/write-off`);
+        }
+    };
+
+    const handleRetryEmail = (email: InvoiceEmail) => {
+        router.post(`/billing/${invoice.id}/emails/${email.id}/retry`);
     };
 
     const canDelete = payments.length === 0 && !['paid', 'partial', 'written_off'].includes(invoice.status);
@@ -178,6 +275,12 @@ export default function ShowInvoice({ invoice }: Props) {
                             <p className="text-sm text-muted-foreground mt-1">
                                 Issued {formatDate(invoice.created_at)}
                             </p>
+                            {lastEmailed && (
+                                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                                    <Mail className="h-3.5 w-3.5" />
+                                    Last emailed {formatDateTime(lastEmailed.sent_at)} to {lastEmailed.recipient_email}
+                                </p>
+                            )}
                         </div>
                         <Badge variant={statusVariant[invoice.status]} className="text-sm px-3 py-1 mt-1">
                             {statusLabel[invoice.status]}
@@ -323,10 +426,17 @@ export default function ShowInvoice({ invoice }: Props) {
                         Email Invoice
                     </Button>
 
+                    {canRemind && (
+                        <Button variant="outline" onClick={handleSendReminder} className="gap-2">
+                            <History className="h-4 w-4" />
+                            Send Reminder
+                        </Button>
+                    )}
+
                     {invoice.status === 'draft' && (
-                        <Button variant="outline" onClick={() => handleStatusChange('sent')} className="gap-2">
+                        <Button variant="outline" onClick={handleMarkAsSent} className="gap-2">
                             <Mail className="h-4 w-4" />
-                            Mark as Sent
+                            Mark as Sent (no email)
                         </Button>
                     )}
 
@@ -334,6 +444,18 @@ export default function ShowInvoice({ invoice }: Props) {
                         <Button variant={paymentOpen ? 'secondary' : 'default'} onClick={() => setPaymentOpen(!paymentOpen)} className="gap-2">
                             <CreditCard className="h-4 w-4" />
                             {paymentOpen ? 'Cancel' : 'Record Payment'}
+                        </Button>
+                    )}
+
+                    <Button variant="outline" onClick={handleDuplicate} className="gap-2">
+                        <Copy className="h-4 w-4" />
+                        Duplicate
+                    </Button>
+
+                    {canWriteOff && (
+                        <Button variant="outline" onClick={handleWriteOff} className="gap-2 text-amber-700 hover:text-amber-800">
+                            <Ban className="h-4 w-4" />
+                            Write Off
                         </Button>
                     )}
 
@@ -353,6 +475,54 @@ export default function ShowInvoice({ invoice }: Props) {
                 </div>
                 )}
 
+                {/* Email delivery history */}
+                {emails.length > 0 && (
+                    <Card className="surface-card mb-6">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <Mail className="h-4 w-4 text-muted-foreground" />
+                                Email History
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="space-y-2">
+                                {emails.map((email) => (
+                                    <div key={email.id} className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-3">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Badge variant={EMAIL_STATUS_VARIANT[email.status] ?? 'secondary'} className="rounded">
+                                                    {email.status === 'sent' ? 'Sent' : email.status === 'queued' ? 'Queued' : 'Failed'}
+                                                </Badge>
+                                                <span className="text-sm font-medium">{EMAIL_TYPE_LABELS[email.type] ?? email.type}</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {email.status === 'sent' && email.sent_at
+                                                        ? formatDateTime(email.sent_at)
+                                                        : formatDateTime(email.created_at)}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 text-sm text-muted-foreground truncate">
+                                                {email.recipient_name ? `${email.recipient_name} · ` : ''}{email.recipient_email}
+                                            </p>
+                                            {email.last_error && email.status !== 'sent' && (
+                                                <p className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
+                                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                                    <span className="break-words">{email.last_error}</span>
+                                                </p>
+                                            )}
+                                        </div>
+                                        {canManageInvoice && email.status !== 'sent' && (
+                                            <Button variant="outline" size="sm" onClick={() => handleRetryEmail(email)} className="gap-2 shrink-0">
+                                                <RefreshCw className="h-3.5 w-3.5" />
+                                                Retry
+                                            </Button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
+
                 {/* Email Invoice Modal */}
                 <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
                     <DialogContent className="max-w-md">
@@ -364,19 +534,31 @@ export default function ShowInvoice({ invoice }: Props) {
                                 Email Invoice
                             </DialogTitle>
                             <DialogDescription>
-                                Send {invoice.invoice_number} to the client with your firm bank details for payment.
+                                Send {invoice.invoice_number} to the client with the PDF attached and your firm bank details for payment.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleSendEmail} className="space-y-4 pt-2">
                             <div className="space-y-2">
-                                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Recipient Email *</Label>
-                                <Input
-                                    type="email"
-                                    value={emailForm.data.recipient_email}
-                                    onChange={(e) => emailForm.setData('recipient_email', e.target.value)}
-                                    placeholder="client@email.com"
-                                    className="h-10 rounded-lg"
-                                />
+                                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Recipient *</Label>
+                                {emailOptions.length > 0 ? (
+                                    <Select value={emailForm.data.recipient_email} onValueChange={handleRecipientChange}>
+                                        <SelectTrigger className="h-10 rounded-lg">
+                                            <SelectValue placeholder="Select a contact on this matter" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {emailOptions.map((option) => (
+                                                <SelectItem key={option.email} value={option.email}>
+                                                    {option.name} · {option.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                ) : (
+                                    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                        <span>No contact on this matter has an email address. Add one on the matter first — invoices can only be emailed to a contact on the matter.</span>
+                                    </div>
+                                )}
                                 {emailForm.errors.recipient_email && <p className="text-xs text-destructive">{emailForm.errors.recipient_email}</p>}
                             </div>
                             <div className="space-y-2">
@@ -388,13 +570,25 @@ export default function ShowInvoice({ invoice }: Props) {
                                     className="h-10 rounded-lg"
                                 />
                             </div>
+                            <div className="space-y-2">
+                                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Message (optional)</Label>
+                                <Textarea
+                                    value={emailForm.data.message}
+                                    onChange={(e) => emailForm.setData('message', e.target.value)}
+                                    placeholder="Add a short note for the client…"
+                                    rows={3}
+                                    className="rounded-lg"
+                                />
+                                {emailForm.errors.message && <p className="text-xs text-destructive">{emailForm.errors.message}</p>}
+                            </div>
 
                             {/* Preview: what gets included */}
                             <div className="rounded-xl bg-muted/30 border border-border/40 p-4 space-y-2">
                                 <p className="text-xs font-semibold text-foreground">Email will include:</p>
                                 <ul className="text-xs text-muted-foreground space-y-1">
+                                    <li>- Invoice PDF attached</li>
                                     <li>- Invoice summary and line items</li>
-                                    <li>- Amount due: <span className="font-bold text-foreground">{formatCurrency(invoice.total)}</span></li>
+                                    <li>- Amount due: <span className="font-bold text-foreground">{formatCurrency(outstanding)}</span></li>
                                     <li>- Due date: <span className="font-semibold">{invoice.due_date ? formatDate(invoice.due_date) : 'N/A'}</span></li>
                                     <li>- Firm bank account details for manual transfer</li>
                                     <li>- Payment instructions</li>
@@ -403,7 +597,7 @@ export default function ShowInvoice({ invoice }: Props) {
 
                             <DialogFooter className="gap-2 pt-2">
                                 <Button type="button" variant="outline" className="rounded-lg" onClick={() => setEmailOpen(false)}>Cancel</Button>
-                                <Button type="submit" disabled={emailForm.processing} className="gap-2">
+                                <Button type="submit" disabled={emailForm.processing || emailOptions.length === 0} className="gap-2">
                                     <Send className="h-4 w-4" />
                                     {emailForm.processing ? 'Sending...' : 'Send Invoice'}
                                 </Button>

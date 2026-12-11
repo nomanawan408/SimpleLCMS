@@ -9,6 +9,7 @@ use App\Models\Matter;
 use App\Models\TimeEntry;
 use App\Models\TimeSession;
 use App\Models\User;
+use App\Support\InvoiceNumberGenerator;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -765,11 +766,15 @@ class TimeController extends Controller
         $entries = TimeEntry::whereIn('id', $validated['entry_ids'])
             ->where('firm_id', $firmId)
             ->where('billed', false)
+            ->whereHas('matter', fn ($q) => $q->visibleTo($user))
             ->with(['user'])
             ->get();
 
-        if ($entries->isEmpty()) {
-            return back()->with('error', 'No valid unbilled time entries found.');
+        // Every requested entry must be found, unbilled, in this firm and on
+        // a matter this user can see. Otherwise a crafted request could bill
+        // a subset while appearing to succeed.
+        if ($entries->count() !== count($validated['entry_ids'])) {
+            return back()->with('error', 'Some selected time entries are invalid, already billed, or on a matter you cannot access.');
         }
 
         $matterIds = $entries->pluck('matter_id')->unique();
@@ -777,7 +782,15 @@ class TimeController extends Controller
             return back()->with('error', 'All entries must belong to the same matter to create one invoice.');
         }
 
-        $matter = Matter::where('id', $matterIds->first())->where('firm_id', $firmId)->firstOrFail();
+        $matter = Matter::where('id', $matterIds->first())
+            ->where('firm_id', $firmId)
+            ->visibleTo($user)
+            ->first();
+
+        abort_unless($matter, 403);
+
+        // Closed files are read-only for everyone except firm admins.
+        $matter->ensureMutableBy($user);
 
         $expenses = collect();
         if (! empty($validated['expense_ids'])) {
@@ -786,15 +799,20 @@ class TimeController extends Controller
                 ->where('matter_id', $matter->id)
                 ->where('billed', false)
                 ->get();
+
+            if ($expenses->count() !== count($validated['expense_ids'])) {
+                return back()->with('error', 'Some selected expenses are invalid, already billed, or belong to another matter.');
+            }
         }
 
         $invoiceId = null;
 
         DB::transaction(function () use ($entries, $expenses, $matter, $firmId, $user, $validated, &$invoiceId) {
             $firm = $user->firm;
-            $firm->increment('invoice_sequence');
-            $firm->refresh();
-            $invoiceNumber = $firm->nextInvoiceNumber();
+
+            // Reserved under a row lock so two solicitors billing at the same
+            // moment cannot receive the same invoice number.
+            $invoiceNumber = InvoiceNumberGenerator::claim($firmId);
 
             $vatRate = (float) ($firm->vat_rate ?? 0);
             $lineItems = [];

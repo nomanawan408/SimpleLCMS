@@ -5,7 +5,9 @@ export interface Firm {
     plan: 'starter' | 'professional' | 'enterprise';
     vat_number: string | null;
     sra_number: string | null;
+    company_number: string | null;
     logo_path: string | null;
+    signature_path: string | null;
     subscription_status: 'trial' | 'active' | 'past_due' | 'cancelled';
     trial_ends_at: string | null;
     address_line1: string | null;
@@ -22,6 +24,7 @@ export interface Firm {
     invoice_sequence: number;
     vat_rate: number;
     payment_terms_days: number;
+    invoice_reminders_enabled: boolean;
     bank_name: string | null;
     bank_sort_code: string | null;
     bank_account_number: string | null;
@@ -151,6 +154,9 @@ export interface Invoice {
     due_date: string | null;
     sent_at: string | null;
     paid_at: string | null;
+    last_emailed_at?: string | null;
+    last_emailed_to?: string | null;
+    emails_sent_count?: number;
     created_at: string;
     notes?: string;
     amount_paid?: number;
@@ -158,6 +164,22 @@ export interface Invoice {
     matter?: Matter;
     lineItems?: InvoiceLineItem[];
     payments?: Payment[];
+    emails?: InvoiceEmail[];
+}
+
+export interface InvoiceEmail {
+    id: string;
+    invoice_id: string;
+    type: 'invoice' | 'reminder_manual' | 'reminder_due_soon' | 'reminder_due_today' | 'reminder_overdue_7' | 'reminder_overdue_14' | 'reminder_overdue_30';
+    recipient_email: string;
+    recipient_name: string | null;
+    subject: string;
+    message: string | null;
+    status: 'queued' | 'sent' | 'failed';
+    attempts: number;
+    last_error: string | null;
+    sent_at: string | null;
+    created_at: string;
 }
 
 export interface InvoiceLineItem {

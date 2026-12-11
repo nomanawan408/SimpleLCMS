@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -82,6 +83,13 @@ class Matter extends Model
         'in_progress', 'in_review',
     ];
 
+    /**
+     * Pivot roles that identify the paying client rather than an opponent,
+     * witness or other party. Kept in one place so invoice emails, PDFs and
+     * reminder recipients all agree on who "the client" is.
+     */
+    public const CLIENT_CONTACT_ROLES = ['client', 'claimant', 'applicant', 'petitioner'];
+
     public function isClosed(): bool
     {
         return in_array($this->status, self::CLOSED_STATUSES, true);
@@ -140,6 +148,39 @@ class Matter extends Model
         return $this->belongsToMany(Contact::class, 'matter_contacts')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    /**
+     * Matter contacts ordered so client-role contacts come first. Works with
+     * an already-loaded relation (no extra query) and falls back to a query
+     * for callers that only have the matter.
+     *
+     * @return Collection<int, Contact>
+     */
+    public function clientContacts(): Collection
+    {
+        $contacts = $this->relationLoaded('contacts')
+            ? $this->contacts
+            : $this->contacts()->get();
+
+        return $contacts
+            ->sortByDesc(fn (Contact $contact) => in_array($contact->pivot?->role, self::CLIENT_CONTACT_ROLES, true) ? 1 : 0)
+            ->values();
+    }
+
+    public function primaryClientContact(): ?Contact
+    {
+        return $this->clientContacts()->first();
+    }
+
+    /**
+     * The first contact (client roles first) that actually has an email we
+     * can send to. This is the single gate used before any invoice email is
+     * queued, so an invoice can never be marked "sent" with nowhere to go.
+     */
+    public function emailableClientContact(): ?Contact
+    {
+        return $this->clientContacts()->first(fn (Contact $contact) => filled($contact->invoiceEmail()));
     }
 
     /**

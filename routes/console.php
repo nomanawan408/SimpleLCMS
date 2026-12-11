@@ -14,6 +14,20 @@ Artisan::command('inspire', function () {
 // when to fire this. See app/Console/Commands/SendDeadlineNotifications.php.
 Schedule::command('app:send-deadline-notifications')->dailyAt('07:00');
 
+// Client payment reminders (due soon / due today / 7, 14 and 30 days
+// overdue). Opt-in per firm under Settings -> Company. See
+// app/Console/Commands/SendInvoiceReminders.php.
+Schedule::command('app:send-invoice-reminders')->dailyAt('08:00');
+
+// Fallback queue worker. Invoice emails are queued so a slow SMTP server
+// cannot block a request and failures can be retried. On hosts that do not
+// run a permanent worker (Horizon/supervisor), this drains the queue once a
+// minute using the same cron entry the schedule already needs. Harmless when
+// a real worker is also running.
+Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 // Forgotten timers: if an employee forgets to checkout, the TimeSession row
 // keeps counting forever (elapsed_minutes grows without bound) while the PHP
 // session may already be gone — so the dashboard shows "Start timer" while

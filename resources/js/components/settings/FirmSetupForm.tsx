@@ -16,6 +16,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         name: firm.name ?? '',
         vat_number: firm.vat_number ?? '',
         sra_number: firm.sra_number ?? '',
+        company_number: firm.company_number ?? '',
         email: firm.email ?? '',
         phone: firm.phone ?? '',
         website: firm.website ?? '',
@@ -28,6 +29,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         vat_rate: firm.vat_rate ?? 20,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
         payment_terms_days: firm.payment_terms_days ?? 30,
+        invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
         bank_name: firm.bank_name ?? '',
         bank_sort_code: firm.bank_sort_code ?? '',
         bank_account_number: firm.bank_account_number ?? '',
@@ -58,15 +60,21 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                 {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-3 gap-4">
                                 <div className="space-y-2">
-                                    <Label htmlFor="vat_number">VAT number *</Label>
+                                    <Label htmlFor="vat_number">VAT number</Label>
                                     <Input id="vat_number" value={data.vat_number} onChange={(e) => setData('vat_number', e.target.value)} placeholder="GB123456789" />
                                     {errors.vat_number && <p className="text-xs text-destructive">{errors.vat_number}</p>}
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="sra_number">SRA Number</Label>
+                                    <Label htmlFor="sra_number">SRA number</Label>
                                     <Input id="sra_number" value={data.sra_number} onChange={(e) => setData('sra_number', e.target.value)} />
+                                    {errors.sra_number && <p className="text-xs text-destructive">{errors.sra_number}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="company_number">Company number</Label>
+                                    <Input id="company_number" value={data.company_number} onChange={(e) => setData('company_number', e.target.value)} placeholder="12345678" />
+                                    {errors.company_number && <p className="text-xs text-destructive">{errors.company_number}</p>}
                                 </div>
                             </div>
 
@@ -171,6 +179,23 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                         value={data.payment_terms_days}
                                         onChange={(e) => setData('payment_terms_days', parseInt(e.target.value))}
                                     />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-3 rounded-lg border p-4">
+                                <input
+                                    id="invoice_reminders_enabled"
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                    checked={data.invoice_reminders_enabled}
+                                    onChange={(e) => setData('invoice_reminders_enabled', e.target.checked)}
+                                />
+                                <div>
+                                    <Label htmlFor="invoice_reminders_enabled">Automatic payment reminders</Label>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Email clients when an invoice is due in 7 days, due today, and 7, 14 and 30 days overdue.
+                                        Each reminder is sent once per invoice. Off by default.
+                                    </p>
                                 </div>
                             </div>
                         </CardContent>

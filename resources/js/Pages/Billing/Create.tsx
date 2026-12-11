@@ -52,6 +52,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
         discount_amount:     0,
         discount_reason:     '',
         notes:               '',
+        message:             '',
         bill_time_entry_ids: [] as string[],
         bill_expense_ids:    [] as string[],
         action:              'draft' as 'draft' | 'send',
@@ -78,6 +79,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
 
     const matterTime     = useMemo(() => selectedMatter ? unbilledTime.filter(t => t.matter_id === selectedMatter.id) : [], [selectedMatter, unbilledTime]);
     const matterExpenses = useMemo(() => selectedMatter ? unbilledExpenses.filter(e => e.matter_id === selectedMatter.id) : [], [selectedMatter, unbilledExpenses]);
+    const canSendToClient = Boolean(selectedMatter?.contacts?.some(c => c.email || c.contact_person_email));
 
     const clientName = useMemo(() => {
         if (!selectedMatter?.contacts?.length) return null;
@@ -517,7 +519,30 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                         </Card>
                     </div>
 
+                    {/* ── Message to client (only used by Create & Send) ── */}
+                    <Card className="surface-card mb-5">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base tracking-tight">Message to client</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            <Textarea
+                                value={data.message}
+                                onChange={e => setData('message', e.target.value)}
+                                placeholder="Optional note included when you use Create & Send to Client…"
+                                rows={3}
+                                className="resize-none text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">Internal notes above are never emailed. This message is only used when the invoice is sent.</p>
+                            {errors.message && <p className="text-xs text-destructive">{errors.message}</p>}
+                        </CardContent>
+                    </Card>
+
                     {/* ── Actions ── */}
+                    {selectedMatter && !canSendToClient && (
+                        <p className="mb-3 text-xs text-amber-700">
+                            This matter has no client contact with an email address. Add one on the matter before using Create &amp; Send.
+                        </p>
+                    )}
                     <div className="flex gap-3 justify-end pb-6">
                         <Button type="button" variant="outline" asChild>
                             <Link href="/billing">Cancel</Link>
@@ -526,7 +551,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                             <Save className="h-4 w-4" />
                             {processing && data.action === 'draft' ? 'Saving…' : 'Save as Draft'}
                         </Button>
-                        <Button type="submit" disabled={processing || data.line_items.length === 0 || !data.matter_id} onClick={submit('send')} className="gap-2">
+                        <Button type="submit" disabled={processing || data.line_items.length === 0 || !data.matter_id || !canSendToClient} onClick={submit('send')} className="gap-2">
                             <Send className="h-4 w-4" />
                             {processing && data.action === 'send' ? 'Creating & Sending…' : 'Create & Send to Client'}
                         </Button>

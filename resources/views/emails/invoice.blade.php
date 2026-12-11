@@ -24,11 +24,27 @@
                         <td style="padding: 30px 40px 20px;">
                             <p style="margin: 0 0 16px; font-size: 15px; color: #333;">Dear {{ $clientName }},</p>
                             <p style="margin: 0; font-size: 14px; color: #555; line-height: 1.6;">
-                                Please find below your invoice <strong>{{ $invoice->invoice_number }}</strong> for
-                                <strong>{{ $invoice->matter->name ?? 'legal services' }}</strong>.
+                                Please find your invoice <strong>{{ $invoice->invoice_number }}</strong> for
+                                <strong>{{ $invoice->matter->name ?? 'legal services' }}</strong> below.
+                                A PDF copy is attached for your records.
                             </p>
                         </td>
                     </tr>
+
+                    @if($customMessage)
+                    <!-- Custom message -->
+                    <tr>
+                        <td style="padding: 0 40px 20px;">
+                            <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border-left: 3px solid #006B64; border-radius: 4px;">
+                                <tr>
+                                    <td style="padding: 14px 18px; font-size: 13px; color: #334155; line-height: 1.6;">
+                                        {!! nl2br(e($customMessage)) !!}
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    @endif
 
                     <!-- Invoice Summary -->
                     <tr>
@@ -47,14 +63,48 @@
                                             </tr>
                                             <tr>
                                                 <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Due Date</td>
-                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right; font-weight: 600;">{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : 'N/A' }}</td>
+                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right; font-weight: 600;">{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : 'On receipt' }}</td>
                                             </tr>
                                             <tr>
                                                 <td colspan="2" style="padding: 8px 0; border-bottom: 1px solid #e2e8f0;"></td>
                                             </tr>
                                             <tr>
-                                                <td style="padding: 8px 0; font-size: 15px; color: #1e293b; font-weight: 700;">Total Due</td>
-                                                <td style="padding: 8px 0; font-size: 18px; color: #006B64; text-align: right; font-weight: 800;">£{{ number_format($invoice->total, 2) }}</td>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #64748b;">Subtotal</td>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #1e293b; text-align: right;">£{{ number_format((float) $invoice->subtotal, 2) }}</td>
+                                            </tr>
+                                            @if((float) $invoice->vat_rate > 0)
+                                            <tr>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #64748b;">VAT ({{ rtrim(rtrim(number_format((float) $invoice->vat_rate, 2, '.', ''), '0'), '.') }}%)</td>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #1e293b; text-align: right;">£{{ number_format((float) $invoice->vat_amount, 2) }}</td>
+                                            </tr>
+                                            @endif
+                                            @if((float) $invoice->discount_amount > 0)
+                                            <tr>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #64748b;">
+                                                    Discount
+                                                    @if($invoice->discount_reason)
+                                                        <span style="color: #94a3b8;">({{ $invoice->discount_reason }})</span>
+                                                    @endif
+                                                </td>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #166534; text-align: right;">-£{{ number_format((float) $invoice->discount_amount, 2) }}</td>
+                                            </tr>
+                                            @endif
+                                            <tr>
+                                                <td style="padding: 6px 0; font-size: 13px; color: #64748b;">Invoice Total</td>
+                                                <td style="padding: 6px 0; font-size: 13px; color: #1e293b; text-align: right; font-weight: 600;">£{{ number_format((float) $invoice->total, 2) }}</td>
+                                            </tr>
+                                            @if($amountPaid > 0)
+                                            <tr>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #64748b;">Paid to date</td>
+                                                <td style="padding: 5px 0; font-size: 13px; color: #166534; text-align: right;">-£{{ number_format($amountPaid, 2) }}</td>
+                                            </tr>
+                                            @endif
+                                            <tr>
+                                                <td colspan="2" style="padding: 8px 0; border-bottom: 1px solid #e2e8f0;"></td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding: 8px 0; font-size: 15px; color: #1e293b; font-weight: 700;">{{ $amountPaid > 0 ? 'Outstanding' : 'Total Due' }}</td>
+                                                <td style="padding: 8px 0; font-size: 18px; color: #006B64; text-align: right; font-weight: 800;">£{{ number_format($amountOutstanding, 2) }}</td>
                                             </tr>
                                         </table>
                                     </td>
@@ -78,17 +128,18 @@
                                     @foreach($lineItems as $item)
                                     <tr style="border-bottom: 1px solid #f1f5f9;">
                                         <td style="padding: 10px 12px; font-size: 13px; color: #334155;">{{ $item->description }}</td>
-                                        <td style="padding: 10px 12px; font-size: 13px; color: #334155; text-align: right;">£{{ number_format($item->amount + $item->vat_amount, 2) }}</td>
+                                        <td style="padding: 10px 12px; font-size: 13px; color: #334155; text-align: right;">£{{ number_format((float) $item->amount, 2) }}</td>
                                     </tr>
                                     @endforeach
                                 </tbody>
                             </table>
+                            <p style="margin: 6px 0 0; font-size: 11px; color: #94a3b8;">Line amounts are shown excluding VAT; VAT and any discount are applied in the summary above.</p>
                         </td>
                     </tr>
                     @endif
 
                     <!-- Bank Details -->
-                    @if($bankDetails['bank_name'] || $bankDetails['bank_iban'])
+                    @if($bankDetails['bank_name'] || $bankDetails['bank_iban'] || $bankDetails['bank_account_number'])
                     <tr>
                         <td style="padding: 0 40px 20px;">
                             <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0fdf4; border-radius: 8px; border: 1px solid #bbf7d0;">
@@ -169,7 +220,8 @@
                                 @if($firm->postcode) {{ $firm->postcode }}@endif
                                 @if($firm->phone) | {{ $firm->phone }}@endif
                                 @if($firm->email) | {{ $firm->email }}@endif
-                                @if($firm->vat_number)<br>VAT No: {{ $firm->vat_number }}@endif
+                                @if($firm->company_number)<br>Company No: {{ $firm->company_number }}@endif
+                                @if($firm->vat_number) | VAT No: {{ $firm->vat_number }}@endif
                                 @if($firm->sra_number) | SRA: {{ $firm->sra_number }}@endif
                             </p>
                         </td>

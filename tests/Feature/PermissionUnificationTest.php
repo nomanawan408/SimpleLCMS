@@ -120,7 +120,9 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($user)->get('/activities')->assertForbidden();
 
         // Search surfaces contacts only — never matters, documents or tasks.
-        $response = $this->actingAsUser($user)->getJson('/search?q='.substr($contact->name, 0, 4));
+        // Faker names can begin with "Dr. " / "Mr. "; a raw 4-char slice may
+        // end in a space, which Symfony rejects in a request URI.
+        $response = $this->actingAsUser($user)->getJson('/search?q='.urlencode(substr($contact->name, 0, 4)));
         $response->assertOk();
         $keys = array_keys($response->json('results'));
         $this->assertContains('contacts', $keys);

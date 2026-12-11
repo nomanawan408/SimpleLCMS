@@ -71,6 +71,28 @@ class Contact extends Model
         return implode(' ', $parts) ?: ($this->name ?? '');
     }
 
+    /**
+     * Address to use for invoice delivery. A company contact's own email may
+     * be absent while the named contact person still has one.
+     */
+    public function invoiceEmail(): ?string
+    {
+        return filled($this->email) ? $this->email : $this->contact_person_email;
+    }
+
+    /**
+     * Display name that matches invoiceEmail(): the named contact person when
+     * we fall back to their address, otherwise the contact itself.
+     */
+    public function invoiceName(): string
+    {
+        if (! filled($this->email) && filled($this->contact_person_email)) {
+            return $this->contact_person_name ?: $this->getFullNameAttribute();
+        }
+
+        return $this->getFullNameAttribute();
+    }
+
     public function getAddressCountryAttribute(): ?string
     {
         return $this->address['country'] ?? null;

@@ -17,9 +17,11 @@
         /* ── Header ── */
         .logo-cell { width: 128px; }
         .logo-cell img { width: 118px; }
+        .wordmark { font-size: 16pt; font-weight: bold; color: #b02a30; line-height: 1.2; }
+        .wordmark small { display: block; font-size: 9pt; font-weight: normal; color: #555555; letter-spacing: 1px; text-transform: uppercase; margin-top: 3px; }
         .firm-address { text-align: left; font-size: 9.5pt; padding-left: 8px; }
         .firm-address .addr { margin-bottom: 10px; }
-        .invoice-title-cell { text-align: right; width: 170px; }
+        .invoice-title-cell { text-align: right; width: 180px; }
         .invoice-title { font-size: 25pt; font-weight: bold; color: #b02a30; letter-spacing: 1px; margin-bottom: 12px; }
         .invoice-meta { font-size: 9.5pt; color: #444444; }
         .invoice-meta .num { color: #1a5a8a; }
@@ -46,7 +48,10 @@
             font-size: 10pt; padding: 5px 8px;
             border-bottom: 1px solid #63a78f;
         }
-        table.items tr.total-row td {
+        table.totals { width: 42%; margin-left: 58%; border-collapse: collapse; margin-top: 4px; }
+        table.totals td { font-size: 10pt; padding: 3px 8px; }
+        table.totals td.num { text-align: right; }
+        table.totals tr.grand td {
             border-top: 1px dotted #8a8a8a; border-bottom: 1px dotted #8a8a8a;
             padding: 6px 8px; font-weight: bold; color: #b02a30;
         }
@@ -72,21 +77,25 @@
         ul.assess li { margin-bottom: 7px; }
         .signed-label { font-size: 10.5pt; font-weight: bold; color: #b02a30; margin-top: 26px; }
         .signature img { width: 190px; margin-top: 2px; }
+        .signature-line { margin-top: 30px; border-top: 1px solid #8a8a8a; width: 220px; }
     </style>
 </head>
 <body>
 @php
-    // Firm letterhead falls back to the template's printed details so the
-    // design holds even where the firm profile is incomplete.
     $addrLines = array_filter([
-        $firm->address_line1 ?: 'The Business Centre',
-        $firm->address_line2 ?: '527 Moseley Road',
-        trim(($firm->city ?: 'Birmingham') . ' ' . ($firm->postcode ?: 'B12 9BU')),
+        $firm->address_line1,
+        $firm->address_line2,
+        trim(implode(' ', array_filter([$firm->city, $firm->postcode]))),
+        $firm->county,
     ]);
-    $phoneLine = $firm->phone ?: '0330 043 8403 / 0121 256 8043 / 07886 878 751';
-    $emailLine = $firm->email ?: 'legal@godwinausten.co.uk';
 
-    $clientAddr = is_array($clientContact->address ?? null) ? $clientContact->address : [];
+    $contactLines = array_filter([
+        $firm->phone,
+        $firm->email,
+        $firm->website,
+    ]);
+
+    $clientAddr = is_array($clientContact?->address ?? null) ? $clientContact->address : [];
     $clientLines = array_filter([
         $clientAddr['line1'] ?? null,
         $clientAddr['line2'] ?? null,
@@ -106,27 +115,30 @@
                 'desc'   => $item->description,
                 'hours'  => $qty($item->quantity),
                 'rate'   => '£' . number_format((float) $item->unit_rate, 2),
-                'amount' => '£' . number_format((float) $item->amount + (float) $item->vat_amount, 2),
+                'amount' => '£' . number_format((float) $item->amount, 2),
             ];
         }
     } else {
         $rows[] = [
-            'desc'   => 'See above',
-            'hours'  => 'Fixed Fee',
-            'rate'   => 'Fixed Fee',
+            'desc'   => 'Legal services',
+            'hours'  => '1',
+            'rate'   => '£' . number_format((float) $invoice->total, 2),
             'amount' => '£' . number_format((float) $invoice->total, 2),
         ];
     }
-    $padRows = max(0, 11 - count($rows));
+    $padRows = max(0, 10 - count($rows));
 
-    $bank = [
-        'name'   => $firm->bank_account_name ?: 'Godwin-Austen Ltd',
-        'bank'   => $firm->bank_name ?: 'Metro',
-        'sort'   => $firm->bank_sort_code ?: '23-05-80',
-        'number' => $firm->bank_account_number ?: '55072027',
-        'bic'    => $firm->bank_swift_code ?: 'MYMBGB2L',
-        'iban'   => $firm->bank_iban ?: 'GB78MYMB23058055072027',
-    ];
+    $hasBankDetails = collect($bankDetails)->filter()->isNotEmpty();
+    $amountPaid = (float) $invoice->amount_paid;
+    $amountOutstanding = (float) $invoice->amount_outstanding;
+    $hasDiscount = (float) $invoice->discount_amount > 0;
+    $hasVat = (float) $invoice->vat_rate > 0;
+
+    $footerBits = array_filter([
+        $firm->company_number ? 'Registered in England and Wales under company number ' . $firm->company_number . '.' : null,
+        $firm->sra_number ? 'Authorised and regulated by the Solicitors Regulation Authority (SRA) under number ' . $firm->sra_number . '.' : null,
+        $firm->vat_number ? 'VAT No: ' . $firm->vat_number . '.' : null,
+    ]);
 @endphp
 
     {{-- ══════════ PAGE 1 ══════════ --}}
@@ -134,22 +146,33 @@
         <table class="layout">
             <tr>
                 <td class="logo-cell">
-                    @if($logoPath)<img src="{{ $logoPath }}" alt="Godwin Austen Solicitors">@endif
+                    @if($logoPath)
+                        <img src="{{ $logoPath }}" alt="{{ $firm->name }}">
+                    @else
+                        <div class="wordmark">
+                            {{ $firm->name }}
+                            @if($firm->sra_number)<small>SRA {{ $firm->sra_number }}</small>@endif
+                        </div>
+                    @endif
                 </td>
                 <td class="firm-address">
                     <div class="addr">
                         @foreach($addrLines as $line){{ $line }}<br>@endforeach
                     </div>
+                    @if(count($contactLines))
                     <div class="addr">
-                        {{ $phoneLine }}<br>
-                        {{ $emailLine }}
+                        @foreach($contactLines as $line){{ $line }}<br>@endforeach
                     </div>
+                    @endif
                 </td>
                 <td class="invoice-title-cell">
                     <div class="invoice-title">INVOICE</div>
                     <div class="invoice-meta">
                         INVOICE: <span class="num">{{ $invoice->invoice_number }}</span><br>
-                        DATE: {{ $invoice->created_at->format('d.m.Y') }}
+                        DATE: {{ $invoice->created_at->format('d.m.Y') }}<br>
+                        @if($invoice->due_date)
+                            DUE: <span class="num">{{ $invoice->due_date->format('d.m.Y') }}</span>
+                        @endif
                     </div>
                 </td>
             </tr>
@@ -160,14 +183,18 @@
             <tr>
                 <td style="width: 50%;">
                     <div class="block-label">TO:</div>
-                    <p>{{ $clientContact->full_name ?? $clientName }}</p>
+                    <p>{{ $clientContact?->getFullNameAttribute() ?: $clientName }}</p>
                     @foreach($clientLines as $line)<p>{{ $line }}</p>@endforeach
-                    <p class="delivered">Delivered via email</p>
+                    @if($invoice->sent_at || $invoice->last_emailed_at)
+                        <p class="delivered">Delivered via email</p>
+                    @endif
                 </td>
                 <td class="divider" style="width: 50%;">
                     <div class="block-label">FOR:</div>
                     <p>Advice re {{ $invoice->matter->name ?? 'legal services' }}</p>
-                    <p>Our ref: {{ $invoice->matter->matter_number ?? '' }}</p>
+                    @if($invoice->matter?->matter_number)
+                        <p>Our ref: {{ $invoice->matter->matter_number }}</p>
+                    @endif
                 </td>
             </tr>
         </table>
@@ -175,9 +202,9 @@
         <table class="items">
             <thead>
                 <tr>
-                    <th style="width: 46%;">Description</th>
-                    <th class="c" style="width: 18%;">Hours</th>
-                    <th class="c" style="width: 18%;">Rate</th>
+                    <th style="width: 52%;">Description</th>
+                    <th class="c" style="width: 14%;">Qty / Hours</th>
+                    <th class="c" style="width: 16%;">Rate</th>
                     <th class="num" style="width: 18%;">Amount</th>
                 </tr>
             </thead>
@@ -193,36 +220,84 @@
                 @for($i = 0; $i < $padRows; $i++)
                 <tr><td>&nbsp;</td><td></td><td></td><td></td></tr>
                 @endfor
-                <tr class="total-row">
-                    <td colspan="3" style="text-align: right;">TOTAL</td>
-                    <td class="num">£{{ number_format((float) $invoice->total, 2) }}</td>
-                </tr>
             </tbody>
         </table>
 
-        <p class="terms"><span class="brand">Payment Terms:</span> Payment due on receipt of invoice</p>
+        <table class="totals">
+            <tr>
+                <td>Subtotal</td>
+                <td class="num">£{{ number_format((float) $invoice->subtotal, 2) }}</td>
+            </tr>
+            @if($hasVat)
+            <tr>
+                <td>VAT ({{ rtrim(rtrim(number_format((float) $invoice->vat_rate, 2, '.', ''), '0'), '.') }}%)</td>
+                <td class="num">£{{ number_format((float) $invoice->vat_amount, 2) }}</td>
+            </tr>
+            @endif
+            @if($hasDiscount)
+            <tr>
+                <td>
+                    Discount
+                    @if($invoice->discount_reason)
+                        <br><span style="font-size: 8.5pt; color: #666666;">{{ $invoice->discount_reason }}</span>
+                    @endif
+                </td>
+                <td class="num">-£{{ number_format((float) $invoice->discount_amount, 2) }}</td>
+            </tr>
+            @endif
+            <tr class="grand">
+                <td>TOTAL</td>
+                <td class="num">£{{ number_format((float) $invoice->total, 2) }}</td>
+            </tr>
+            @if($amountPaid > 0)
+            <tr>
+                <td>Paid to date</td>
+                <td class="num">-£{{ number_format($amountPaid, 2) }}</td>
+            </tr>
+            <tr>
+                <td><strong>Outstanding</strong></td>
+                <td class="num"><strong>£{{ number_format($amountOutstanding, 2) }}</strong></td>
+            </tr>
+            @endif
+        </table>
+
+        <p class="terms">
+            <span class="brand">Payment Terms:</span>
+            @if($invoice->due_date)
+                Payment due by {{ $invoice->due_date->format('d.m.Y') }}.
+            @else
+                Payment due on receipt of invoice.
+            @endif
+        </p>
         <p class="thanks">THANK YOU</p>
-        <p class="bank-heading">Please make bank transfers to (preferred):</p>
+        @if($hasBankDetails)
+            <p class="bank-heading">Please make bank transfers to (preferred):</p>
+        @endif
 
         <div class="footer-band">
-            Godwin Austen Solicitors is a trading style of Godwin Austen Ltd, a company registered in
-            England and Wales under company registration number 16580461, with the registered office at
-            The Business Centre, 527 Moseley Road, Birmingham, B12 9BU. Authorised and regulated by the
-            Solicitors Regulation Authority (SRA) under authorisation number 8008658.
+            {{ $firm->name }}@if(count($addrLines)) · {{ implode(', ', $addrLines) }}@endif
+            @if(count($footerBits))<br>{{ implode(' ', $footerBits) }}@endif
         </div>
     </div>
 
     {{-- ══════════ PAGE 2 ══════════ --}}
     <div class="page-break"></div>
     <div class="frame">
-        <div class="bank-block">
-            <div class="acct-name">{{ $bank['name'] }}</div>
-            <div>Bank Name: {{ $bank['bank'] }}</div>
-            <div>Sort Code: {{ $bank['sort'] }}</div>
-            <div>Account No: {{ $bank['number'] }}</div>
-            <div>SWIFT BIC: {{ $bank['bic'] }}</div>
-            <div>IBAN: {{ $bank['iban'] }}</div>
-        </div>
+        @if($hasBankDetails)
+            <div class="bank-block">
+                @if($bankDetails['bank_account_name'])
+                    <div class="acct-name">{{ $bankDetails['bank_account_name'] }}</div>
+                @endif
+                @if($bankDetails['bank_name'])<div>Bank Name: {{ $bankDetails['bank_name'] }}</div>@endif
+                @if($bankDetails['bank_sort_code'])<div>Sort Code: {{ $bankDetails['bank_sort_code'] }}</div>@endif
+                @if($bankDetails['bank_account_number'])<div>Account No: {{ $bankDetails['bank_account_number'] }}</div>@endif
+                @if($bankDetails['bank_swift_code'])<div>SWIFT BIC: {{ $bankDetails['bank_swift_code'] }}</div>@endif
+                @if($bankDetails['bank_iban'])<div>IBAN: {{ $bankDetails['bank_iban'] }}</div>@endif
+                @if($bankDetails['payment_instructions'])
+                    <div style="margin-top: 10px;">{{ $bankDetails['payment_instructions'] }}</div>
+                @endif
+            </div>
+        @endif
 
         <div class="important">IMPORTANT</div>
         <p style="font-size: 10pt;">Please include the invoice number(s) when transferring funds to assist us in identifying the payment.</p>
@@ -237,9 +312,11 @@
         </ul>
 
         <div class="signed-label">Signed:</div>
-        <div class="signature">
-            @if($signaturePath)<img src="{{ $signaturePath }}" alt="Signed">@endif
-        </div>
+        @if($signaturePath)
+            <div class="signature"><img src="{{ $signaturePath }}" alt="Signature"></div>
+        @else
+            <div class="signature-line"></div>
+        @endif
     </div>
 </body>
 </html>

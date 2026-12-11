@@ -25,6 +25,7 @@ class Invoice extends Model
         'subtotal', 'vat_amount', 'vat_rate', 'total',
         'discount_amount', 'discount_reason', 'due_date',
         'sent_at', 'paid_at', 'stripe_payment_intent_id', 'notes',
+        'last_emailed_at', 'last_emailed_to', 'emails_sent_count',
     ];
 
     protected $appends = ['amount_paid', 'amount_outstanding'];
@@ -40,6 +41,8 @@ class Invoice extends Model
             'due_date' => 'date',
             'sent_at' => 'datetime',
             'paid_at' => 'datetime',
+            'last_emailed_at' => 'datetime',
+            'emails_sent_count' => 'integer',
         ];
     }
 
@@ -79,6 +82,30 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function emails(): HasMany
+    {
+        return $this->hasMany(InvoiceEmail::class);
+    }
+
+    /**
+     * The contact shown in the "TO" block and used as the default recipient.
+     * Prefers a client-role contact, then any contact on the matter.
+     */
+    public function clientContact(): ?Contact
+    {
+        return $this->matter?->primaryClientContact();
+    }
+
+    /**
+     * The first contact on the matter with a usable email address. Used by
+     * every send path so "no email address" is detected before an invoice is
+     * marked as sent.
+     */
+    public function emailableClientContact(): ?Contact
+    {
+        return $this->matter?->emailableClientContact();
     }
 
     public function getAmountPaidAttribute(): float

@@ -25,11 +25,12 @@ class Firm extends Model
      * forceFill in SuperAdmin\FirmController and FirmSetupController.
      */
     protected $fillable = [
-        'name', 'slug', 'plan', 'vat_number', 'sra_number',
-        'logo_path', 'settings', 'subscription_status', 'trial_ends_at',
+        'name', 'slug', 'plan', 'vat_number', 'sra_number', 'company_number',
+        'logo_path', 'signature_path', 'settings', 'subscription_status', 'trial_ends_at',
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'website', 'timezone', 'default_hourly_rate',
         'invoice_prefix', 'invoice_sequence', 'vat_rate', 'payment_terms_days',
+        'invoice_reminders_enabled',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
     ];
@@ -50,6 +51,7 @@ class Firm extends Model
             'setup_token_expires_at' => 'datetime',
             'default_hourly_rate' => 'decimal:2',
             'vat_rate' => 'decimal:2',
+            'invoice_reminders_enabled' => 'boolean',
         ];
     }
 
