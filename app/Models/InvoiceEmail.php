@@ -33,6 +33,8 @@ class InvoiceEmail extends Model
 
     public const TYPE_REMINDER_OVERDUE_30 = 'reminder_overdue_30';
 
+    public const TYPE_PAYMENT_RECEIPT = 'payment_receipt';
+
     public const STATUS_QUEUED = 'queued';
 
     public const STATUS_SENT = 'sent';
@@ -53,7 +55,7 @@ class InvoiceEmail extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'firm_id', 'invoice_id', 'user_id', 'type', 'recipient_email',
+        'firm_id', 'invoice_id', 'payment_id', 'user_id', 'type', 'recipient_email',
         'recipient_name', 'subject', 'message', 'status', 'attempts',
         'last_error', 'sent_at',
     ];
@@ -69,6 +71,11 @@ class InvoiceEmail extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
     }
 
     public function user(): BelongsTo
@@ -91,6 +98,7 @@ class InvoiceEmail extends Model
             self::TYPE_REMINDER_OVERDUE_7 => '7 days overdue reminder',
             self::TYPE_REMINDER_OVERDUE_14 => '14 days overdue reminder',
             self::TYPE_REMINDER_OVERDUE_30 => '30 days overdue reminder',
+            self::TYPE_PAYMENT_RECEIPT => 'Payment receipt',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }

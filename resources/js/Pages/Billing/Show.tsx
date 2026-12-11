@@ -86,6 +86,7 @@ const EMAIL_TYPE_LABELS: Record<string, string> = {
     reminder_overdue_7: '7 days overdue',
     reminder_overdue_14: '14 days overdue',
     reminder_overdue_30: '30 days overdue',
+    payment_receipt: 'Payment receipt',
 };
 
 const EMAIL_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive'> = {

@@ -476,7 +476,7 @@ class InvoiceController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        Payment::create([
+        $payment = Payment::create([
             'firm_id' => $invoice->firm_id,
             'invoice_id' => $invoice->id,
             'amount' => $validated['amount'],
@@ -492,7 +492,28 @@ class InvoiceController extends Controller
             $invoice->update(['status' => 'partial']);
         }
 
-        return redirect()->back()->with('success', 'Payment recorded successfully.');
+        // Acknowledge the payment to the client through the same tracked
+        // outbox as invoices/reminders. No client email on the matter means
+        // no receipt — the payment itself is already safely recorded.
+        $message = 'Payment recorded successfully.';
+        $invoice->loadMissing(['matter.contacts']);
+        $contact = $invoice->emailableClientContact();
+        if ($contact) {
+            $receipt = $this->dispatchInvoiceEmail(
+                $invoice,
+                InvoiceEmail::TYPE_PAYMENT_RECEIPT,
+                $contact->invoiceEmail(),
+                $contact->invoiceName(),
+                $request->user(),
+                null,
+                $payment,
+            );
+            $message .= $receipt->status === InvoiceEmail::STATUS_SENT
+                ? " Receipt emailed to {$receipt->recipient_email}."
+                : " Receipt queued for {$receipt->recipient_email}.";
+        }
+
+        return redirect()->back()->with('success', $message);
     }
 
     public function destroy(Invoice $invoice)
@@ -750,10 +771,11 @@ class InvoiceController extends Controller
         ?string $name,
         ?User $user,
         ?string $message = null,
+        ?Payment $payment = null,
     ): InvoiceEmail {
         $service = app(InvoiceEmailService::class);
 
-        $log = $service->queue($invoice, $type, $email, $name, $user, $message);
+        $log = $service->queue($invoice, $type, $email, $name, $user, $message, $payment);
 
         return $this->dispatchEmailLog($log);
     }

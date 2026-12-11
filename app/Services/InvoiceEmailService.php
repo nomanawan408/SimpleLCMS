@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Jobs\SendInvoiceEmail;
 use App\Mail\InvoiceMail;
 use App\Mail\InvoiceReminderMail;
+use App\Mail\PaymentReceiptMail;
 use App\Models\Firm;
 use App\Models\Invoice;
 use App\Models\InvoiceEmail;
+use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Log;
@@ -34,10 +36,12 @@ class InvoiceEmailService
         ?string $name = null,
         ?User $user = null,
         ?string $message = null,
+        ?Payment $payment = null,
     ): InvoiceEmail {
         return InvoiceEmail::create([
             'firm_id' => $invoice->firm_id,
             'invoice_id' => $invoice->id,
+            'payment_id' => $payment?->id,
             'user_id' => $user?->id,
             'type' => $type,
             'recipient_email' => trim($email),
@@ -129,6 +133,17 @@ class InvoiceEmailService
             return new InvoiceMail($invoice, $firm, $name, $email->recipient_email, $email->message);
         }
 
+        if ($email->type === InvoiceEmail::TYPE_PAYMENT_RECEIPT) {
+            $payment = $email->payment
+                ?: $invoice->payments()->latest('paid_at')->first();
+
+            if (! $payment) {
+                throw new \RuntimeException('Payment receipt has no recorded payment to acknowledge.');
+            }
+
+            return new PaymentReceiptMail($invoice, $firm, $name, $email->recipient_email, $payment);
+        }
+
         return new InvoiceReminderMail($invoice, $firm, $name, $email->recipient_email, $email->type, $email->message);
     }
 
@@ -143,6 +158,7 @@ class InvoiceEmailService
             InvoiceEmail::TYPE_REMINDER_OVERDUE_7,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_14,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => "Overdue invoice {$invoice->invoice_number} — payment required",
+            InvoiceEmail::TYPE_PAYMENT_RECEIPT => "Payment received for invoice {$invoice->invoice_number} — thank you",
             default => "Payment reminder: invoice {$invoice->invoice_number}",
         };
     }
